@@ -576,7 +576,7 @@ impl App {
 
     pub fn poll_panels(&mut self, tx: &mut Tx) -> bool {
         struct Guard(PollSurfaces);
-        impl Drop for Guard { fn drop(&mut self) { POLL_SURFACES.set(self.0); } }
+        impl Drop for Guard { fn drop(&mut self) { if matches!(POLL_SURFACES.get(), PollSurfaces::Empty) { POLL_SURFACES.set(self.0); } } } // a cached Ready survives for the view
         let _guard = Guard(POLL_SURFACES.replace(PollSurfaces::Empty));
         poll_panels(self, tx)
     }

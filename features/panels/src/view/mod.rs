@@ -118,6 +118,9 @@ pub fn side_region<H: PanelsHost + 'static>(
     let in_strip = toggle_in_strip(host);
     let shown = col_open || cx.layout_with("side-region", |r| r[2] > 0.5).unwrap_or(false);
     let w = side_width(host, laid_w);
+    // While a divider drags, the region rebuilds per 8 pt bucket (the panels' own
+    // quantization) instead of per pixel; the build still uses the live width.
+    let w_input = if host.side().is_resizing() { (w / 8.0).floor() * 8.0 } else { w };
     let scale = cx.env().scale;
     let chrome = host.panel_chrome();
     let slot_w = if col_open { w + 8.0 } else { 0.0 };

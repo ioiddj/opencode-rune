@@ -113,7 +113,7 @@ if ($Payload) {
 
     # Externalize non-English locales into i18n/ beside opencode-desktop.exe
     # (crates/opencode-i18n/build.rs, src/bundle.rs) so opencode-desktop.dll embeds English only
-    # (~8 MiB removed from .rdata). Local `cargo run` leaves this unset and keeps all locales embedded.
+    # (~8 MiB removed from .rdata). Local `cargo run -p opencode-desktop` leaves this unset and keeps all locales embedded.
     $prevBundleAssets = $env:OPENCODE_RUNE_BUNDLE_ASSETS
     $env:OPENCODE_RUNE_BUNDLE_ASSETS = '1'
     try {

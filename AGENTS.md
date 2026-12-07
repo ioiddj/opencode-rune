@@ -13,7 +13,7 @@ Start at the top and go deeper only when a feature needs lower-level control. Se
   - `apps/desktop` (`opencode-desktop`): shared desktop library (`opencode_desktop`) plus thin native binary (`main.rs`), organized into root entry/wiring files and domain folders (`shell/`, `session/`, `workspace/`, `surfaces/`, `dialogs/`, `plugin_host/`, `stories/`). Legacy `App` fields are clustered in `shell/app_state.rs`; new feature state goes in `opencode_kernel::StateSlots` and modal dialogs, Escape layers, commands, and per-frame polls register in `Feature::register`.
   - `apps/web` (`opencode-web`): thin `wasm32`/WebGPU browser entrypoint depending directly on `opencode-desktop` with zero duplicated `features/*` dependencies.
   - `apps/installer` (`opencode-rune-setup`): Windows per-user setup bootstrapper.
-  - `apps/desktop-thin` + `apps/desktop-library`: a packaged Windows build is a thin `opencode-desktop.exe` that loads the app from `opencode-desktop.dll` beside it (`apps/installer/scripts/package.ps1`); `cargo run` and the other platforms build the one-file exe of `apps/desktop`.
+  - `apps/desktop-thin` + `apps/desktop-library`: a packaged Windows build is a thin `opencode-desktop.exe` that loads the app from `opencode-desktop.dll` beside it (`apps/installer/scripts/package.ps1`); `cargo run -p opencode-desktop` and the other platforms build the one-file exe of `apps/desktop`.
   - `apps/browser-engine` (`opencode-browser-engine`): standalone out-of-process CEF sidecar bundle, excluded from the Cargo workspace in root `Cargo.toml`.
   - `apps/office-engine` (`opencode-office-engine`): standalone lazy-downloaded BetterOffice + Vello sidecar binary (using `crates/office-preview` and `crates/office-protocol`), excluded from the Cargo workspace in root `Cargo.toml`.
 
@@ -77,3 +77,194 @@ Keep live memory low (`<= 200 MB` active, `~100 MB` idle across Windows `Private
   2. Confirm every new or edited cache has a byte cap, an active + rest eviction path, and an entry in `apps/desktop/src/shell/perf/breakdown.rs`.
   3. Confirm no hot struct gained unboxed cold fields, no coarse `Tracked` version stamp invalidates per token, and no persistent `.backdrop_blur()` was introduced.
   4. Compare OS-native private memory (`Private WS` on Windows, `RssAnon` on Linux, `phys_footprint` on macOS) alongside `heapLive` and `memory.breakdown` in exported `opencode-perf-*.json` traces. On Windows, never `ReadProcessMemory` untouched non-heap GPU spans during live scans (it faults demand-zero WDDM shadow pages into `Private WS`).
+## Plugin API (contract 1.19)
+
+Plugins are CommonJS JavaScript (Psychoscript) in a folder with a `plugin.toml`
+manifest, hot-reloaded in place with zero Rust edits. Full reference:
+`crates/opencode-plugin-spec/docs/api.md` (generated from `contract.json` — never
+hand-edit; regenerate with `cargo run -p opencode-plugin-spec -- --write`),
+types in `plugins/opencode.d.ts`, walkthrough in
+`crates/opencode-plugin-spec/docs/writing-a-plugin.md`. Scaffold with
+`scripts/new-plugin.sh`.
+
+- **Manifest** (`plugin.toml`): required `id` (lowercase `[a-z][a-z0-9-]{0,63}`,
+  prefixes commands/contracts), `name`, `version` (semver), `contract`
+  (`MAJOR.MINOR`, e.g. `"1.0"`). Optional: `entry` (window half, default
+  `init.js`), `app` (app half module), `os` allowlist, declared stores.
+- **Two halves.** `plugin.defineWindow((ctx) => ...)` runs once per window
+  (`init.js`); `plugin.defineApp((ctx) => ...)` runs once per process
+  (`app.js`) with only process-wide services. Contract 1.x is additive-only:
+  a 1.0 plugin runs unchanged on every 1.x host; unknown props warn, never throw.
+- **Context.** `ctx.GetService("Name")` or lazy `const { Server } = ctx.services`
+  — ~38 services (Sessions, Models, Server, Http, Process, Store, Toast,
+  Popover, Dialog, Tabs, Menu, Layout, Commands, Theme, Workspace, Diff,
+  Terminal, Browser, Composer, Timeline, I18n, WebSocket, Secrets, ...).
+  `*Async` methods return Promises: `await` them from handlers/tasks, never
+  from a render. `ctx.CreateSignal()` / `require("@rune/signal").new()` own
+  reactivity; `Contribution.Refresh()` re-renders. `ctx.CreateEditor()` is the
+  host-owned text field (the n-th editor survives hot reload);
+  `ctx.BindHotState(save, load)` carries plain data across reloads. Signals:
+  `ctx.Disposing`, `ctx.FocusChanged`. Global `task`: `spawn`, `defer`,
+  `delay`, `wait` (Promise, never in a render), `cancel`.
+- **Contributions.** Every `ctx.Add*` returns a handle withdrawn with the half:
+  `AddCommand` (palette + keybind + slash), `AddPanel` (side-region tab),
+  `AddSlot`, `AddMenuItem`, `AddMenubarItem` (app half), `AddTitlebarItem`,
+  `AddComposerPill`, `AddCodeBlock`/`AddCodeBlockAction`, `AddFileViewer`,
+  `AddTheme`, `AddSetting`/`AddSettingsPage`, `AddDialog`, `AddPopover`,
+  `AddLinkHandler`, `AddServerSource`, `AddMcpTool`, `AddWindow`. Render
+  callbacks (`render`, `label`, `show`, `match`) must be synchronous; handlers
+  may be `async`. Callbacks run on the UI thread.
+- **UI.** `require("@opencode/ui")` constructors build host elements: layout
+  (`row`, `col`, `box`, `frame`, `spacer`, `divider`), content (`text`,
+  `rich`, `icon`, `image`, `video`, `surface`, `shimmer`, `keybind`, `metric`), controls (`button`,
+  `field`, `switch`, `select`, `segmented`, `loader`, `pill`, `badge`,
+  `settingsRow`, `flyoutRow`, `dialogHeader`, `tooltip`, `dragItem`/`dropZone`),
+  and native heavy nodes whose engines stay in Rust (`markdown`, `codeView`,
+  `diffView`, `fileTree`, `virtualList`, `terminalSurface`, `browserSurface`,
+  `officePages`/`officeSheet`, `surface`, `embed`, `genUi`, `perfChart`,
+  `splitPane`). Colors are semantic tokens (`"bg-base"`, `"text-weak"`);
+  `ui.hex("#RRGGBB")` for literals.
+- **Prop discipline.** Props are validated against per-node tables in
+  `crates/opencode-plugin-spec/src/generated/nodes.rs` (checked by
+  `scripts/guardrails.sh` → plugin-props). `direction`, `borderSides`,
+  `focusGroup` and `onKey` are frame-only (listbox/option inherit them from
+  frame); `focusReturn`, `keys` and `onContextMenu` also exist on
+  button/iconButton, field and fileTree respectively. None of the seven are
+  on `row`/`col`/`box` — use `ui.frame` with `direction: "row"` for per-side
+  borders.
+- **Memos.** Wrap subtrees in `view.Memo(key, version, build)` (or `ui.each`
+  per row) so unchanged frames call no JS. Put *everything* the subtree draws
+  in the version — theme, locale, query, badges — or it serves stale frames.
+
+Real examples to copy: `plugins/context/` (slot + popover + panel),
+`plugins/review/` (panel + file tree + diff), `plugins/browser/`,
+`plugins/terminal/`.
+
+## Commands and skills: `opencode-rune` naming
+
+Naming convention for this project in the OpenCode config repo
+(`~/.config/opencode`): a command is `/opencode-rune` (the family entry) or
+`/opencode-rune:<verb>` — the slug before `:` is one word; files live in
+`config/commands/opencode-rune.md` and `config/commands/opencode-rune:<verb>.md`
+(frontmatter + prompt, `$ARGUMENTS` forwarding). `@opencode-rune` mentions
+route to the skill/agent of that name. A skill is `opencode-rune-<skill>`
+(never `opencode-rune:<skill>`): a package at `config/skills/opencode-rune-<skill>/SKILL.md`
+with frontmatter `name`/`description`, loaded on demand.
+
+**Current inventory.** The family entry exists: `/opencode-rune`
+(`config/commands/opencode-rune.md`, loads the `opencode-rune` skill) and the
+`opencode-rune` skill (`config/skills/opencode-rune/SKILL.md`). Nearest other
+surfaces, which new verbs should follow in shape:
+
+- Commands: `/opencode-drive`, `/opencode-drive:run|start|stop|debug|send|test-extension|screenshot|record|init`;
+  `/opencode:inference`, `/opencode:plugin`, `/opencode:tui`.
+- Skills: `opencode-rune`, `opencode-drive` (+ `-extensions`, `-recordings`,
+  `-scripts`, `-troubleshooting`), `opencode-inference`,
+  `opencode-plugin-loop`, `opencode-tui` (the last three are symlinks into
+  `~/.agents/skills/`).
+- Manage all of these as ocx components (`/ocx` family; `ocx-skills`,
+  `ocx-commands` skills): install/enable/disable/update/verify, dry-run first.
+
+Verbs are added when needed, one per file (`opencode-rune:<verb>.md`):
+candidates are `/opencode-rune:build` (build + scene checks),
+`/opencode-rune:profile` (frame-stats capture and comparison) and
+`/opencode-rune:plugin` (scaffold and validate a plugin), with matching
+skills `opencode-rune-perf`, `opencode-rune-plugin`, `opencode-rune-display`
+splitting the workflows below out of the entry skill. Until then, the entry
+command + skill cover them.
+
+## Developing here
+
+- Layout: `plugins/` (Tier 1, JS), `features/` (Tier 2, Rust feature crates,
+  zero cross-feature deps), `crates/` (Tier 3 shared libraries), `apps/`
+  (Tier 4: `desktop`, `web`, `installer`). See `ARCHITECTURE.md`.
+- Run: `cargo run -p opencode-desktop -- --live` (`--live` is a desktop-app
+  flag, `apps/desktop/src/app.rs:297`, not a Rune tooling flag). Fast loop:
+  `scripts/dev-fast.sh` (Psychoscript `--plugin-hot`), release profiles in
+  `docs/fast-builds.md`.
+- There are **no automated tests** in this repo (by design — see "No tests"
+  above; `scripts/arch-check.sh` enforces it). Verify by building and by
+  running the app: `--scene NAME` + `--snap out.png` (headless frame stats),
+  `--script file.json` (headless input script), `--window-script file.json`
+  (real window, e.g. under `xvfb-run -a`), `--tree out.json`, `--list-scenes`.
+  Stories (`--playground`, ⌘⇧D) are for looking, never assertions.
+- Before pushing: `scripts/guardrails.sh` (arch-check, file-size ratchet,
+  folder-shape, dialog-size, tables-check, plugin-props, cursor-allow, ...).
+  Slower, separate: `scripts/clippy.sh` (zero diagnostics, `-D warnings`),
+  `cargo check -p session-view --examples`, `pwsh scripts/web.ps1 -Check`.
+- Hard caps: hand-written files ≤ 800 lines in `apps/desktop/`, `features/`,
+  `crates/` (1500-line ratchet repo-wide), `struct App` ≤ 94 effective
+  fields, ≤ 10 root `.rs` files in `apps/desktop/src/`, no `use crate::*;`.
+- Behaviour differences from the official app: match
+  `anomalyco/opencode` (`packages/app`, `packages/ui`, `packages/desktop`)
+  and cite the file in a comment; keep a difference only where official is
+  plainly buggy, and say so at the site.
+- State machines are explicit: one `enum State`, one
+  `step(&mut State, Event) -> Effects`; never encode state in flag combos.
+
+## Performance, memory, and display fixes
+
+The recurring failure mode is a **rebuild**, not a draw: Rune regions/memos
+cache by tracked reads + declared inputs, so anything untracked read during a
+build (a plain field, a `Cell`, a thread-local, a layout read) either goes
+stale or forces a full-view commit. Before optimizing, profile:
+
+- `--snap` prints frame CPU mean/p50/p95/p99 and instance counts. Run ≥20
+  times and report median + 95% CI; single runs are noise. `--profile-tabs`
+  (needs `--features frame-profile`) gives per-phase view/commit/layout/text/
+  paint ms and allocations, but profiles the session-tab workload, not the
+  picker — its harness asserts a stale 3-tab fixture shape.
+- Rune debug warnings are the map: `region "..." was reused, but building it
+  again gives something else` (untracked read during build — name the element
+  and diff the differing field), `on_hover_change ... committed the view`
+  (hover state written through tracked state), `poll returned true ...` /
+  `poll blocked` (work or rebuilds in poll).
+
+Proven fixes, in order of leverage:
+
+1. **Don't write tracked state per pointer/input event.** Keep pointer data
+   in `Cell`s/`RefCell`s, queue events with their input clock
+   (`tx.clock()`), drain them in the poll, and call `tx.live_only()` in
+   handlers that only set live values. A `&mut` borrow of a `Tracked` cell
+   bumps its version on every call — even a read-only touch through
+   `DerefMut` rebuilds the whole view. No-op events should skip the tracked
+   write entirely (clone-step-compare in the machine step).
+2. **Paint hover, don't state it.** `El::hover`/`hover_group`/`hover_alone`
+   for visuals; promote to tracked state only when a timed action fires
+   (e.g. a flyout opening). If hover drives layout or side effects, it is
+   state by definition — keep it tracked but make the writes rare.
+3. **Memoize by identity, version by content.** Cache expensive derivations
+   (item lists, flattened rows, normalized search text) keyed on the inputs
+   they read (query text, catalog `Tracked` id+version, prefs version,
+   locale). Keep the source `Rc` alive in the cache entry — a bare pointer
+   key can be reused by a freed allocation. Every value a memo draws must be
+   in its version hash, theme and locale included.
+4. **Virtualize long lists.** Flatten to header/option rows with known
+   heights, render with `El::virtual_rows` (variable heights are measured
+   per key) and a per-row `memo`; bake spacing into a `pt()` wrapper. Sticky
+   headers cannot pin inside `virtual_rows` — use a one-row overlay driven
+   by `on_scroll_offset` + a poll that rebuilds only when the group (or its
+   fade zone) changes. Anchor overlays (flyouts) to the row element key,
+   which is in the layout from the frame the row lights, not to a
+   conditional anchor element that appears in the same commit.
+5. **Precompute at parse/load time, never per keystroke.** Normalizing,
+   tokenizing, sorting keys: do it when the catalog/version changes, in the
+   poll or load path — never inside a region build (a build must be a pure
+   read; mutating shared caches during build breaks reuse). Search scoring
+   should take pre-normalized fields and a query normalized once.
+6. **Memory:** unbounded caches keyed by session/catalog grow forever — key
+   them by a version and replace, don't append; beware thread-local
+   high-water maps (tree widths, scroll offsets) whose entries should reset
+   when their version moves. Generation counters must bump on *every* state
+   change (reset as well as widen), or readers serve stale widths.
+7. **Display:** dialogs take `DialogSize` presets only (never own
+   width/height); every `.cursor(...)` call must be listed in
+   `scripts/cursor-allow.txt` with the official line justifying it; text
+   fields need an accessible name (`label`/`labelled_by`). Region inputs
+   must declare every non-`Tracked` value the closure reads — sizes via
+   `.to_bits()`, service versions, plugin surface/tooltip versions, layout
+   reads via `cx` are tracked automatically, thread-local snapshots need a
+   fingerprint (stamp) in the inputs.
+
+When a change claims a perf win, say how it was measured; if the intervals
+overlap, say that instead of claiming victory.

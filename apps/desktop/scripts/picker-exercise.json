@@ -1,0 +1,32 @@
+{
+  "events": [
+    { "t": 0.2, "type": "tap", "key": "prompt" },
+    { "t": 0.3, "type": "key", "name": "Tab" },
+    { "t": 0.4, "type": "key", "name": "Enter" },
+    { "t": 0.9, "type": "key", "name": "Down" },
+    { "t": 1.0, "type": "key", "name": "Enter" },
+    { "t": 1.5, "type": "tap", "key": "model" },
+    { "t": 2.2, "type": "move", "x": 640, "y": 300 },
+    { "t": 2.4, "type": "move", "x": 640, "y": 334 },
+    { "t": 2.6, "type": "move", "x": 640, "y": 368 },
+    { "t": 2.8, "type": "move", "x": 640, "y": 402 },
+    { "t": 3.0, "type": "move", "x": 640, "y": 436 },
+    { "t": 3.2, "type": "move", "x": 640, "y": 470 },
+    { "t": 3.5, "type": "wheel", "x": 640, "y": 400, "dy": 600 },
+    { "t": 4.2, "type": "move", "x": 640, "y": 330 },
+    { "t": 4.6, "type": "type", "text": "gpt", "every": 0.12 },
+    { "t": 5.4, "type": "move", "x": 640, "y": 360 },
+    { "t": 7.0, "type": "move", "x": 640, "y": 360 },
+    { "t": 7.2, "type": "wheel", "x": 640, "y": 400, "dy": -400 },
+    { "t": 7.6, "type": "move", "x": 100, "y": 100 },
+    { "t": 8.0, "type": "move", "x": 640, "y": 400 },
+    { "t": 8.6, "type": "move", "x": 640, "y": 400 },
+    { "t": 9.0, "type": "type", "text": "zzz", "every": 0.1 },
+    { "t": 9.6, "type": "key", "name": "Escape" },
+    { "t": 10.2, "type": "tap", "key": "model" },
+    { "t": 11.0, "type": "type", "text": "gpt", "every": 0.1 },
+    { "t": 11.8, "type": "key", "name": "Down" },
+    { "t": 12.4, "type": "key", "name": "Down" },
+    { "t": 13.0, "type": "move", "x": 640, "y": 400 }
+  ]
+}

@@ -649,8 +649,13 @@ pub fn server_event(app: &mut App, ty: &str, data: &serde_json::Value) {
 
 /// Every plugin field gives up the keyboard (the side region switched tabs).
 pub fn blur_fields(app: &mut App) {
+    let mut changed = false;
     for edit in app.plugins.editors.get_mut().values_mut() {
+        changed |= edit.focused;
         edit.focused = false;
+    }
+    if changed {
+        editors::bump_focus();
     }
 }
 

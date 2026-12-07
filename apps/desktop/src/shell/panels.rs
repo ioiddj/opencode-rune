@@ -141,6 +141,8 @@ impl PanelsHost for App {
         crate::plugin_host::editors::plugin_focused(self, plugin)
     }
 
+    fn plugin_focus_version(&self) -> u64 { crate::plugin_host::editors::focus_version() }
+
     fn blur_panel_fields(&mut self) {
         crate::plugin_host::blur_fields(self);
     }

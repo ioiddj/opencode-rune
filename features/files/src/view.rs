@@ -509,21 +509,26 @@ impl TreeWidthState {
 /// tree's scrollable width steady (matching `packages/gui-plugins/src/file/pierre-tree.tsx:291-298`).
 pub fn attach_tree_width<H: 'static>(key: &str, sid: &str, version: u64, list: El) -> El {
     let slot = scroll_slot(key, sid);
-    let min_w = TREE_WIDTHS.with_borrow_mut(|m| {
-        let st = m.entry(slot.clone()).or_default();
-        st.step(TreeWidthEvent::SyncVersion(version));
-        st.min_width(version)
-    });
+    // Read only: a region build may not mutate the state it draws, or its cached tree and a
+    // fresh build disagree. The version sync moves to the layout callback, which runs outside it.
+    let min_w = TREE_WIDTHS.with_borrow(|m| m.get(&slot).map_or(0.0, |st| st.min_width(version)));
     let list = if min_w > 0.0 { list.min_w(min_w) } else { list };
     list.on_layout_tx(move |_: &mut H, r, tx| {
         let vp_w = TREE_VIEWPORT_W.with_borrow(|m| m.get(&slot).copied().unwrap_or(0.0));
-        let widened = TREE_WIDTHS.with_borrow_mut(|m| {
+        let (widened, changed) = TREE_WIDTHS.with_borrow_mut(|m| {
             let st = m.entry(slot.clone()).or_default();
-            st.step(TreeWidthEvent::LaidOut { version, list_w: r[2], viewport_w: vp_w }) == TreeWidthEffect::Widen
+            let before = st.bits();
+            st.step(TreeWidthEvent::SyncVersion(version));
+            let widened = st.step(TreeWidthEvent::LaidOut { version, list_w: r[2], viewport_w: vp_w }) == TreeWidthEffect::Widen;
+            // The generation is the state's version: every change to the width (a reset as much
+            // as a widen) must invalidate the regions that read it, not only a widen.
+            let changed = st.bits() != before;
+            if changed {
+                TREE_WIDTH_GEN.set(TREE_WIDTH_GEN.get().wrapping_add(1));
+            }
+            (widened, changed)
         });
-        if widened {
-            TREE_WIDTH_GEN.set(TREE_WIDTH_GEN.get().wrapping_add(1));
-        } else {
+        if !widened && !changed {
             tx.live_only();
         }
     })

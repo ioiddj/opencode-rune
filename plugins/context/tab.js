@@ -66,6 +66,162 @@ function inlineDot() {
     ]);
 }
 
+// `sessionExportFilename`: the title (or slug, or id) lowercased, runs of anything but letters,
+// digits, `_` and `-` as one `-`, at most 250, trimmed of `-`, plus `.json`.
+function filename(info, id) {
+    let name = id;
+    for (const k of ["title", "slug"]) {
+        const v = info && typeof info === "object" ? info[k] : null;
+        if (typeof v === "string" && v !== "") {
+            name = v;
+            break;
+        }
+    }
+    let clean = name.toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/--+/g, "-");
+    clean = clean.slice(0, 250).replace(/^-+/, "").replace(/-+$/, "");
+    return `${clean === "" ? id : clean}.json`;
+}
+
+function startExport(env, sid) {
+    env.state.export = { kind: "exporting", sessionId: sid };
+    env.refresh();
+    task.spawn(async () => {
+        const I18n = env.I18n;
+        function failed(err) {
+            env.state.export = { kind: "idle" };
+            env.refresh();
+            env.Toast.Error(
+                I18n.T("export.failed.title"),
+                err && err !== "" ? err : I18n.T("export.failed.description")
+            );
+        }
+        // Matches `packages/app/src/session/export.ts:11` (60 s export timeout).
+        const res = await env.Server.RequestAsync("GET", `/api/session/${sid}`, null, { timeout: 60 });
+        if (!res.ok || res.json == null || typeof res.json !== "object") {
+            return failed(res.error);
+        }
+        const info = json.member(res.text, "data") || res.text;
+        const messages = [];
+        let cursor = null;
+        do {
+            // A cursor carries its order; the server refuses both together.
+            const path = cursor
+                ? `/api/session/${sid}/message?limit=200&cursor=${env.Server.EncodeUri(cursor)}`
+                : messagesPath(sid);
+            const pageRes = await env.Server.RequestAsync("GET", path, null, { timeout: 60 });
+            if (!pageRes.ok || pageRes.json == null || typeof pageRes.json !== "object") {
+                return failed(pageRes.error);
+            }
+            for (const item of json.items(json.member(pageRes.text, "data") || "[]")) {
+                messages.push(item);
+            }
+            const next =
+                pageRes.json &&
+                typeof pageRes.json === "object" &&
+                pageRes.json.cursor &&
+                typeof pageRes.json.cursor === "object"
+                    ? pageRes.json.cursor.next
+                    : null;
+            cursor = typeof next === "string" ? next : null;
+        } while (cursor != null);
+        const raw = `{"info":${info === "" ? "{}" : info},"messages":[${messages.join(",")}]}`;
+        const name = filename(
+            res.json && typeof res.json === "object" ? (res.json.data || res.json) : null,
+            sid
+        );
+        const saved = await env.Workspace.SaveDownloadAsync(name, json.pretty(raw));
+        env.state.export = { kind: "idle" };
+        env.refresh();
+        if (saved.error) {
+            env.Toast.Error(I18n.T("export.failed.title"), saved.error);
+        } else {
+            env.Toast.Info(
+                I18n.T("export.success.title"),
+                I18n.T("export.success.description", { filename: name })
+            );
+        }
+    });
+}
+
+function rawMessages(env, view, sid, raws, generation, exporting, look) {
+    const disabled = exporting || sid === "";
+    const words = env.I18n.T("export.session");
+    const exportBtn = ui.row(
+        EXPORT,
+        {
+            label: words,
+            opacity: disabled ? 0.5 : 1,
+            onPress: disabled
+                ? null
+                : () => {
+                      startExport(env, sid);
+                  },
+        },
+        [ui.icon("download", EXPORT_ICON), ui.text(words, EXPORT_TEXT)]
+    );
+    const head = ui.row(RAW_HEAD, [ui.text(env.I18n.T("rawMessages.title"), HEADING), exportBtn]);
+    const open = env.state.open;
+    // Each row's own version: whether it shows its JSON. The list's moves with the messages and
+    // the look, so opening one row rebuilds that row alone.
+    const opened = raws.map((m) => open[m.id] === true);
+    function row(i) {
+        const m = raws[i];
+        const id = m.id;
+        const kind = m.kind;
+        const isOpen = opened[i];
+        const first = i === 0;
+        const last = i === raws.length - 1;
+        const created = m.created;
+        // `frame` (a box that draws per-side borders), not `row`: only a frame takes
+        // `borderSides`, which drops the shared top seam between rows.
+        const header = ui.frame(
+            first ? RAW_ROW : RAW_ROW_NEXT,
+            {
+                direction: "row",
+                key: `raw-${id}`,
+                label: `${kind} ${id}`,
+                corners: RAW_CORNERS[first ? 1 : 0][last && !isOpen ? 1 : 0],
+                onPress: () => {
+                    if (open[id]) {
+                        delete open[id];
+                    } else {
+                        open[id] = true;
+                    }
+                    env.state.toggles += 1;
+                    env.refresh();
+                },
+            },
+            [
+                ui.text(`${kind} `, RAW_KIND),
+                ui.text(`\u2022 ${id}`, RAW_ID),
+                ui.text(typeof created === "number" ? env.I18n.Date(created, "dateTime") : "-", RAW_TIME),
+                ui.icon("chevron-grabber-vertical", RAW_CHEVRON),
+            ]
+        );
+        const body = isOpen
+            ? ui.col(last ? RAW_BODY_LAST : RAW_BODY, { key: `raw-body-${id}` }, [
+                  ui.text(json.pretty(m.text), RAW_JSON),
+              ])
+            : false;
+        // The list keys a row's root, so the row's own key sits a level down.
+        return ui.col(i > 0 ? RAW_WRAP : RAW_WRAP_FIRST, [header, body]);
+    }
+    return ui.col(RAW_SECTION, [
+        head,
+        // Only the rows the scroll shows are built, as they come into view.
+        ui.virtualList({
+            key: "context-raw",
+            scrollY: false,
+            w: "full",
+            count: raws.length,
+            estimatedRowHeight: 32,
+            version: `${generation}:${look}`,
+            rowVersions: opened,
+            renderRow: row,
+        }),
+    ]);
+}
+
 function modeBtn(view, key, label, active, onPress) {
     return ui.row(
         {

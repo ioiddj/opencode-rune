@@ -254,7 +254,7 @@ fn field(a: &mut NodeArgs) -> Result<El, String> {
                     && ev.mods == rune::Mods::default()
                 {
                     tx.instant();
-                    super::editors::get_mut(app, &key_plugin, index).focused = false;
+                    super::editors::set_focused(app, &key_plugin, index, false);
                     tx.focus(target, true);
                     bump();
                     return true;

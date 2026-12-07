@@ -69,6 +69,7 @@ impl Resize {
     }
 }
 
+#[allow(dead_code)] // only ResizeOnlyTrack::record builds these, and the cell-based drag handlers commit through side_mut now
 #[derive(Debug, Default, PartialEq, Eq)]
 enum ResizeTarget {
     #[default]
@@ -90,6 +91,7 @@ pub(crate) struct ResizeOnlyTrack {
 }
 
 impl ResizeOnlyTrack {
+    #[allow(dead_code)] // part of the restore fast path's tracker; no writer since the drag handlers stopped calling it
     pub(crate) fn record(&mut self, sid: Option<&str>) {
         self.bumps = self.bumps.wrapping_add(1);
         let Some(sid) = sid else { return };

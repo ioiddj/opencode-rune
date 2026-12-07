@@ -476,6 +476,12 @@ impl TreeWidthState {
 /// and watches its laid-out width so deeply nested rows that scroll out vertically keep the
 /// tree's scrollable width steady (matching `packages/gui-plugins/src/file/pierre-tree.tsx:291-298`).
 pub fn attach_tree_width<H: 'static>(key: &str, sid: &str, version: u64, list: El) -> El {
+    // The per-session width/scroll maps otherwise grow one entry per session forever.
+    if TREE_WIDTHS.with_borrow(|m| m.len()) > 512 {
+        TREE_WIDTHS.with_borrow_mut(|m| m.clear());
+        TREE_VIEWPORT_W.with_borrow_mut(|m| m.clear());
+        TREE_SCROLLS.with_borrow_mut(|m| m.clear());
+    }
     let slot = scroll_slot(key, sid);
     // Read only: a region build may not mutate the state it draws, or its cached tree and a
     // fresh build disagree. The version sync moves to the layout callback, which runs outside it.

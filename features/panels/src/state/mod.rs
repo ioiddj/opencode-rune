@@ -338,7 +338,7 @@ pub(crate) type ResolvedCache = (u64, rune::Reads, Option<Rc<ResolvedRegion>>);
 pub struct SideState {
     /// The chat/side divider's gesture, over the chat panel's width.
     pub chat_resize: Resize,
-    pub drag_chat_w: Cell<Option<f32>>, pub drag_split: Cell<Option<f32>>, // mid-drag, until release
+    pub drag_chat_w: Cell<Option<f32>>, pub drag_split: Cell<Option<f32>>, pub drag_bottom_h: Cell<Option<f32>>, // mid-drag, until release
     /// The split divider's gesture, over the lower pane's height.
     pub split_resize: Resize,
     /// The bottom dock's top edge's gesture, over its height.
@@ -396,7 +396,7 @@ impl Default for SideState {
     fn default() -> Self {
         Self {
             chat_resize: Default::default(), split_resize: Default::default(),
-            drag_chat_w: Cell::new(None), drag_split: Cell::new(None),
+            drag_chat_w: Cell::new(None), drag_split: Cell::new(None), drag_bottom_h: Cell::new(None),
             bottom_resize: Default::default(), resize_only: Default::default(),
             empty_span: EmptySpan::Outside,
             laid_w: Cell::new(1280.0),

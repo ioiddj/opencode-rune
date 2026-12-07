@@ -8,7 +8,7 @@ use opencode_ui::palette::{Elevate as _, Pal};
 
 use crate::SessionPane;
 use crate::host::PanelsHost;
-use crate::resize::{ResizeEvent, step_resize_drag};
+use crate::resize::{ResizeEffect, ResizeEvent};
 use crate::state::{BOTTOM_MIN_H, ResolvedRegion, bottom_open, session_side_mut};
 use crate::tabs::session_tab_pane;
 use crate::view::{SIDE_SPRING, pane_box};
@@ -213,15 +213,32 @@ fn on_bottom_resize_drag(host: &mut dyn PanelsHost, h: f32, max_h: f32, d: &Drag
         Phase::Move => ResizeEvent::Move { by: -d.dy },
         Phase::Up => ResizeEvent::Up { cancelled: d.cancelled() },
     };
-    if step_resize_drag(
-        host,
-        event,
-        |s| s.bottom_resize,
-        |s, r| s.bottom_resize = r,
-        stored,
-        |next_h| Some(next_h.clamp(min_h, hi_h)),
-        |st, v| st.bottom_height = v,
-    ) || mutated {
+    // Like the chat divider: a Move writes only the drag cell, the tracked height lands on release.
+    let prev = host.side().bottom_resize;
+    let mut next = prev;
+    let effect = next.step(event);
+    if let ResizeEffect::Size(v) = effect {
+        let v = v.clamp(min_h, hi_h);
+        if stored.map(f32::to_bits) != Some(v.to_bits()) {
+            if host.side().drag_bottom_h.get() != Some(v) {
+                mutated = true;
+            }
+            host.side().drag_bottom_h.set(Some(v));
+        }
+    }
+    if !next.same_bits(prev) {
+        mutated = true;
+        host.side_mut().bottom_resize = next;
+    }
+    if matches!(d.phase, Phase::Up)
+        && let Some(v) = host.side().drag_bottom_h.take()
+        && stored.map(f32::to_bits) != Some(v.to_bits())
+        && let Some(sid) = host.panel_session_id().map(str::to_owned)
+    {
+        mutated = true;
+        session_side_mut(host, &sid).bottom_height = Some(v);
+    }
+    if mutated {
         tx.instant();
     } else {
         tx.live_only();

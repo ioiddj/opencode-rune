@@ -307,6 +307,10 @@ pub fn split_ratio(host: &dyn PanelsHost) -> f32 {
 /// The bottom pane's effective height (chromeless `46 pt` when sole compact tab, `80.5 pt` when
 /// compact with sibling tabs keeping the strip visible, else stored/default).
 pub fn bottom_height(host: &dyn PanelsHost) -> f32 {
+    // Mid-drag the height lives in a cell, not the tracked session state (see `chat_width`).
+    if let Some(h) = host.side().drag_bottom_h.get() {
+        return h;
+    }
     if let Some((sid, active)) = active_compact_in_pane(host, SessionPane::Bottom) {
         return if is_sole_tab_in_pane(host, &sid, SessionPane::Bottom, &active) {
             COMPACT_BOTTOM_H

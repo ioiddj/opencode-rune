@@ -445,18 +445,20 @@ fn can_peek(s: &App) -> bool {
 /// `packages/ui/src/components/resize-handle-machine.ts`. Rune owns pointer capture
 /// and disposal; this fixed-width sidebar has no collapse threshold.
 #[derive(Clone, Copy, Default, PartialEq)]
-pub enum Resize { #[default] Idle, Pressed(f32), Dragging(f32) }
+pub enum Resize { #[default] Idle, Pressed(f32), Dragging(f32, f32) }
 
 enum ResizeEvent { Press(f32), Move(f32), Release, Cancel }
 
 fn resize_step(state: &mut Resize, event: ResizeEvent) -> Option<f32> {
     match (*state, event) {
         (Resize::Idle, ResizeEvent::Press(w)) => *state = Resize::Pressed(w),
-        (Resize::Pressed(from) | Resize::Dragging(from), ResizeEvent::Move(dx)) if dx != 0.0 || matches!(*state, Resize::Dragging(_)) => {
-            *state = Resize::Dragging(from);
-            return Some((from + dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX));
+        (Resize::Pressed(from) | Resize::Dragging(from, _), ResizeEvent::Move(dx)) if dx != 0.0 || matches!(*state, Resize::Dragging(..)) => {
+            let w = (from + dx).clamp(SIDEBAR_MIN, SIDEBAR_MAX);
+            *state = Resize::Dragging(from, w);
+            return Some(w);
         }
-        (Resize::Dragging(from), ResizeEvent::Cancel) => { *state = Resize::Idle; return Some(from); }
+        (Resize::Dragging(from, _), ResizeEvent::Cancel) => { *state = Resize::Idle; return Some(from); }
+        (Resize::Dragging(_, last), ResizeEvent::Release) => { *state = Resize::Idle; return Some(last); }
         (_, ResizeEvent::Cancel | ResizeEvent::Release) => *state = Resize::Idle,
         _ => {}
     }
@@ -486,72 +488,26 @@ pub(super) fn resize_handle(w: f32) -> El {
             };
             let mut next_drag = prev_drag;
             let next_w = resize_step(&mut next_drag, event).filter(|w| w.to_bits() != prev_w.to_bits());
-            let drag_changed = next_drag != prev_drag;
-            if !drag_changed && next_w.is_none() {
+            // The drag state's last width changes per move; only a kind/from transition is one.
+            let transitioned = match (prev_drag, next_drag) {
+                (Resize::Dragging(a, _), Resize::Dragging(b, _)) => a.to_bits() != b.to_bits(),
+                (a, b) => a != b,
+            };
+            // Writes land per 8 pt bucket while dragging (the panels' quantization) and
+            // exactly on release/cancel, so the sidebar region does not rebuild per pixel.
+            let bucketed = next_w.is_some()
+                && !matches!(d.phase, Phase::Up)
+                && (next_w.unwrap() / 8.0).floor() == (prev_w / 8.0).floor();
+            if !transitioned && (next_w.is_none() || bucketed) {
                 return tx.live_only();
             }
-            if drag_changed {
+            if transitioned {
                 *s.gestures.sidebar_drag = next_drag;
             }
-            if let Some(width) = next_w {
+            if let Some(width) = next_w.filter(|_| !bucketed) {
                 *s.sidebar_w = width;
             }
             tx.instant();
-        })
-}
-
-/// The sidebar toggle (`SidebarToggle`, ghost-muted large): the open glyph or the closed one,
-/// with the unread badge while the closed sidebar hides an unread tab. A press docks or closes
-/// the sidebar; resting on it never peeks.
-pub(super) fn toggle_button(s: &App, p: &Pal, open: bool) -> El {
-    let current = s.current_tab();
-    let unread = !open && s.tabs.iter().any(|t| s.tab_visible(t) && Some(t.uid()) != current && matches!(s.tab_status_of(t), Some(TabStatus::Unread | TabStatus::Failed)));
-    let mut b = el()
-        .key("sidebar-toggle")
-        .role("button")
-        .label(if unread { t!("command.sidebar.toggle.unread") } else { t!("command.sidebar.toggle") })
-        .help(t!("command.sidebar.toggle")).help_keys(crate::keymap::Bind::Sidebar.keycaps())
-        .size(28.0, 28.0)
-        .radius(6.0)
-        .focus_inset(p)
-        .center()
-        .hover(p.hover)
-        .press(p.pressed)
-        .hover_motion(INSTANT, INSTANT)
-        .on_press_tx(|s: &mut App, tx: &mut Tx| {
-            s.toggle_sidebar(tx);
-        })
-        .child(icon(&ic::LAYOUT_LEFT_FULL, 16.0).color(p.icon_muted).mirror_in_rtl().absolute(6.0, 6.0).opacity(if open { 1.0 } else { 0.0 }).opacity_motion(SIDEBAR_SPRING))
-        .child(icon(&ic::LAYOUT_LEFT, 16.0).color(p.icon_muted).mirror_in_rtl().absolute(6.0, 6.0).opacity(if open { 0.0 } else { 1.0 }).opacity_motion(SIDEBAR_SPRING));
-    if unread {
-        // `UnreadBadge`: a 7pt accent dot on the glyph's corner in a 1.5pt ring of the ground.
-        let ring = 7.0 + 3.0;
-        b = b.child(el().key("unread").absolute(6.0 + 16.0 - ring / 2.0 - 1.0, 6.0 - ring / 2.0 + 1.0).size(ring, ring).radius(ring / 2.0).fill(p.bg_deep).center().child(el().size(7.0, 7.0).radius(3.5).fill(p.bg_accent)));
-    }
-    b
-}
-
-/// One toggle that reads as the header's and the collapsed one: it rides the sidebar's edge
-/// to the collapsed spot past the traffic lights while its glyph turns (`sidebar-toggle.tsx`).
-pub(super) fn sidebar_toggle(s: &App, p: &Pal, open: bool, w: f32) -> El {
-    let (x, y) = chrome().toggle_at(open, w);
-    let toggle = toggle_button(s, p, open).absolute(x, y).motion(SIDEBAR_SPRING);
-    // Above a peek, which is raised over the panel.
-    if s.peek_state().shown() { toggle.raise() } else { toggle }
-}
-
-/// Room the session header keeps for the collapsed toggle.
-pub(crate) fn collapsed_slot(s: &App) -> El {
-    // Only read `sidebar_open` when the header actually reserves space for the toggle
-    // (macOS/Linux without a titlebar row). On Windows the toggle sits in the titlebar row, so
-    // skipping the tracked read keeps `session-header` and `timeline-fade` cached across toggles.
-    let w = if chrome().collapsed_slot() == 0.0 {
-        0.0
-    } else {
-        let open = *s.sidebar_open || !s.shows_sidebar();
-        chrome().toggle_space(open)
-    };
-    el().key("toggle-space").w(w).h(28.0).motion(SIDEBAR_SPRING)
 }
 
 /// Desktop's activity spinner, "Soft Radar": a 5×5 dot matrix whose sweep head steps clockwise

@@ -100,7 +100,8 @@ pub fn view<S: 'static>(p: &Pal, fd: FileDiff, plain_add: bool) -> El {
     let look = Look::new(p, &fd, plain_add);
     let lang = language(&fd);
     // Code reads left to right in any window: numbers and bars at the left.
-    let out = col().key("diff").dir(rune::Direction::Ltr).w_full().fill(p.code_bg);
+    let path = fd.new_path.as_deref().or(fd.old_path.as_deref()).unwrap_or("file");
+    let out = col().key(format!("diff-{path}")).dir(rune::Direction::Ltr).w_full().fill(p.code_bg);
     let rows = fd.hunks.iter().map(|h| h.lines.len()).sum::<usize>() + fd.hunks.len().saturating_sub(1);
     if rows > VIRTUAL {
         return virtual_view::<S>(look, lang, fd, out);

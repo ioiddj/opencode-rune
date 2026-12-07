@@ -155,7 +155,8 @@ pub trait ModelHover: PickerHost + Sized + 'static {
         }
         h.row_at = Some(at);
         let flyout = h.flyout;
-        let active = self.picker_active();
+        let items = self.picker_items();
+        let active = self.picker_active(&items);
         self.flyout_event(Event::RowMoved { id: key, active: active.as_deref(), point: at, flyout }, tx);
     }
 
@@ -203,7 +204,8 @@ pub trait ModelHover: PickerHost + Sized + 'static {
 
     /// [`ModelHover::model_list_keyed`] in a handler that commits what it changes.
     fn model_keyed(&mut self, tx: &mut Tx) {
-        let id = self.picker_active();
+        let items = self.picker_items();
+        let id = self.picker_active(&items);
         self.flyout_event(Event::Keyboard { id: id.as_deref() }, tx);
     }
 
@@ -246,6 +248,9 @@ impl<S: PickerHost + 'static> ModelHover for S {}
 /// Fires the flyout's due timer, follows the query and the results, and closes a flyout whose
 /// row left the results or moved with the window.
 pub fn poll<S: PickerHost + 'static>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
+    // The catalog may have moved since the last frame; refresh its search text here, in the
+    // poll, so the view that reads it stays a pure read.
+    s.pickers().sync_search();
     if s.pickers().open() != Some(Kind::Model) {
         return false;
     }
@@ -273,7 +278,7 @@ pub fn poll<S: PickerHost + 'static>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
         // it's the first, which shows from the top. A row the pointer lit leaves the list where
         // it is (`search-list.tsx`: `pointed === key`, opencode#65649): the flyout's Unfavorite
         // moves its row to its group, and the list does not follow it.
-        let active = s.picker_active();
+        let active = s.picker_active(&items);
         let pointed = active.as_deref().is_some_and(|a| s.pickers().active.pointed(a));
         match active.filter(|a| items.first().is_some_and(|i| i.key != *a)) {
             _ if pointed => {}

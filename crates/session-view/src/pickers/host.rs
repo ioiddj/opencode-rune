@@ -1,6 +1,8 @@
 //! What a host tells the pickers, and what they do with it: the selection, the lists, picking,
 //! and the keys.
 
+use std::collections::HashMap;
+
 use opencode_kit::model::{ModelRef, capitalize, effort_label};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
@@ -199,6 +201,20 @@ pub trait PickerHost: ComposerHost {
         self.pickers().open().map_or_else(Vec::new, |kind| self.picker_items_for(kind))
     }
 
+    /// [`picker_items`](Self::picker_items), built only when the query, the catalog, the prefs,
+    /// the locale or the open kind changed (a view calls it once a frame).
+    fn picker_items_cached(&self) -> std::rc::Rc<Vec<Item>> {
+        use std::hash::{Hash, Hasher};
+        let pk = self.pickers();
+        let mut h = std::hash::DefaultHasher::new();
+        (pk.search.text.as_str(), pk.open().map(|k| k as u8), rune::Tracked::id(&pk.catalog), rune::Tracked::version(&pk.catalog), pk.prefs.version(), opencode_i18n::locale().id()).hash(&mut h);
+        let key = h.finish();
+        if let Some((k, items)) = pk.items_cache.borrow().as_ref() && *k == key { return items.clone(); }
+        let items = std::rc::Rc::new(self.picker_items());
+        *pk.items_cache.borrow_mut() = Some((key, items.clone()));
+        items
+    }
+
     /// The effort the model `key` would run with if picked now: "" for its default, or none
     /// when it has no efforts to choose.
     fn model_effort(&self, key: &str) -> Option<String> {
@@ -256,8 +272,8 @@ pub trait PickerHost: ComposerHost {
         }
     }
 
-    fn picker_active(&self) -> Option<String> {
-        let items = self.picker_items();
+    /// The lit row, from a list the caller already built (so a frame builds it once).
+    fn picker_active(&self, items: &[Item]) -> Option<String> {
         let pk = self.pickers();
         if pk.open() == Some(Kind::Model) {
             pk.active.resolve(items.iter().map(|i| i.key.as_str()))
@@ -325,8 +341,11 @@ pub trait PickerHost: ComposerHost {
         if opening_model {
             self.picker_model_opening(tx);
         }
-        if self.pickers().open() == Some(Kind::Model) && let Some(key) = self.picker_active() {
-            self.flyout_event(hover::machine::Event::Highlight { id: &key, option: None }, tx);
+        if self.pickers().open() == Some(Kind::Model) {
+            let items = self.picker_items();
+            if let Some(key) = self.picker_active(&items) {
+                self.flyout_event(hover::machine::Event::Highlight { id: &key, option: None }, tx);
+            }
         }
     }
 
@@ -499,10 +518,14 @@ pub trait PickerHost: ComposerHost {
 /// Groups `models` by provider id in the order each provider first appears.
 fn group_by_provider<'a>(models: Vec<&'a Model>) -> Vec<(String, Vec<&'a Model>)> {
     let mut out: Vec<(String, Vec<&'a Model>)> = Vec::new();
+    let mut at: HashMap<&'a str, usize> = HashMap::new();
     for m in models {
-        match out.iter_mut().find(|(p, _)| *p == m.provider) {
-            Some((_, list)) => list.push(m),
-            None => out.push((m.provider.clone(), vec![m])),
+        match at.get(m.provider.as_str()) {
+            Some(&i) => out[i].1.push(m),
+            None => {
+                at.insert(m.provider.as_str(), out.len());
+                out.push((m.provider.clone(), vec![m]));
+            }
         }
     }
     out
@@ -530,18 +553,17 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
         workspace: None,
     };
     let searching = !pk.search.text.trim().is_empty();
+    let prefs = &pk.prefs;
     let (favorites, recent, raw_groups) = if searching {
-        let hits = pk.catalog.models.iter()
-            .filter(|m| pk.visible(m))
-            .filter_map(|m| {
-                let fields = [m.name.as_str(), m.group.as_ref(), m.provider.as_str(), m.id.as_str()];
-                search::score(&pk.search.text, &fields).map(|score| (score, m))
-            });
+        let q = search::Query::new(&pk.search.text);
+        let rows = pk.catalog.search.rows();
+        let hits = pk.catalog.models.iter().zip(&*rows)
+            .filter(|(m, _)| pk.visible(m))
+            .filter_map(|(m, f)| search::score_prepared(&q, f).map(|score| (score, m)));
         let mut kept = collapse_aliases(hits, current, &pk.prefs);
         kept.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| newest_first(a.1, b.1)));
         (Vec::new(), Vec::new(), group_by_provider(kept.into_iter().map(|(_, m)| m).collect()))
     } else {
-        let prefs = &pk.prefs;
         // Hidden models stay out of Favorites and Recent (`picker-sections.ts`, `select-dialog.tsx`, `opencode#67756`).
         let find = |k: &str| pk.catalog.models.iter().find(|m| m.key.as_ref() == k && pk.visible(m));
         let cur = find(current);
@@ -631,7 +653,7 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 let items = s.picker_items();
                 if !items.is_empty() {
                     if open == Kind::Model {
-                        let active = s.picker_active();
+                        let active = s.picker_active(&items);
                         let at = items.iter().position(|i| Some(&i.key) == active.as_ref());
                         let key = items[cycle(items.len(), at, step)].key.clone();
                         s.flyout_event(hover::machine::Event::Highlight { id: &key, option: None }, tx);
@@ -646,10 +668,12 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 }
             }
             Some(Nav::Choose) => {
-                if s.pickers().search.preedit().is_none() && let Some(key) = s.picker_active() { s.choose_picker_tx(&key, tx); }
+                let items = s.picker_items();
+                if s.pickers().search.preedit().is_none() && let Some(key) = s.picker_active(&items) { s.choose_picker_tx(&key, tx); }
             }
             None if is_space && open != Kind::Model => {
-                if let Some(key) = s.picker_active() { s.choose_picker_tx(&key, tx); }
+                let items = s.picker_items();
+                if let Some(key) = s.picker_active(&items) { s.choose_picker_tx(&key, tx); }
             }
             None if matches!(ev.key, Key::Home | Key::End) && ev.mods == Default::default() && open != Kind::Model => {
                 let keys: Vec<String> = s.picker_items().into_iter().map(|i| i.key).collect();
@@ -657,14 +681,16 @@ fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
                 s.apply_menu_effect(eff, tx);
             }
             None if crate::keymap::Bind::Favorite.matches_tx(ev, tx) && open == Kind::Model => {
-                if let Some(key) = s.picker_active() { s.toggle_favorite(&key, false); }
+                let items = s.picker_items();
+                if let Some(key) = s.picker_active(&items) { s.toggle_favorite(&key, false); }
                 s.model_list_keyed();
             }
             // As in Desktop's list: ← → change the lit model's effort, or while searching edit
             // the query until the arrows have moved through the results (`select-dialog.tsx:897-908`).
             None if matches!(ev.key, Key::Left | Key::Right) && ev.mods == Default::default()
                 && open == Kind::Model && (s.pickers().search.text.is_empty() || s.pickers().hover.navigated) => {
-                let Some(key) = s.picker_active() else { return false };
+                let items = s.picker_items();
+                let Some(key) = s.picker_active(&items) else { return false };
                 // Right to left, ← is forward (`select-dialog.tsx:904`).
                 let step = match (ev.key == Key::Right, opencode_i18n::direction()) {
                     (true, opencode_i18n::Direction::Ltr) | (false, opencode_i18n::Direction::Rtl) => 1,

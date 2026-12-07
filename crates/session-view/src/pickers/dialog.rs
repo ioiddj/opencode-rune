@@ -9,6 +9,8 @@
 //!   headers that stick for the whole list; 28 pt rows with the check before the name, and on
 //!   the lit row its effort, "Default ›", whose flyout ([`super::flyout`]) opens beside it.
 
+use std::collections::HashSet;
+
 use opencode_kit::model::{effort_label, is_default_effort};
 use rune::{El, Icon, Span, Spring, Transition, Tx, col, el, icon, rich, row, text};
 use rune_theme_opencode::icons as ic;
@@ -77,8 +79,11 @@ pub fn layer<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
 
 fn dialog<S: PickerHost>(s: &S, p: &Pal) -> El {
     let pk = s.pickers();
+    // The list is built once here and shared with its rows and the active row, not rebuilt per use
+    // (and not at all on a frame whose query, catalog, prefs and locale are unchanged).
+    let items = s.picker_items_cached();
     let active_desc = flyout::active_option_key(s)
-        .or_else(|| s.picker_active().map(|k| format!("option-{k}")));
+        .or_else(|| s.picker_active(&items).map(|k| format!("option-{k}")));
     let field = pop::search_field(p, "picker-search", &pk.search, opencode_i18n::t!("dialog.model.search.placeholder"))
         .label_static(opencode_i18n::t!("dialog.model.search.placeholder"))
         .active_descendant(active_desc.unwrap_or_default())
@@ -109,20 +114,21 @@ fn dialog<S: PickerHost>(s: &S, p: &Pal) -> El {
                 .min_h(0.0)
                 .clip_rounded(LIST.radius())
                 .child(pop::search_row(p, "picker-search-row", field, trailing))
-                .child(list(s, p)),
+                .child(list(s, p, &items)),
         )
 }
 
 /// The results under its search, as tall as their rows up to the dialog's height.
-fn list<S: PickerHost>(s: &S, p: &Pal) -> El {
+fn list<S: PickerHost>(s: &S, p: &Pal, items: &[Item]) -> El {
     let pk = s.pickers();
-    let items = s.picker_items();
-    let active = s.picker_active();
+    let query = pk.search.text.trim().to_lowercase();
+    let favorited: HashSet<&str> = pk.prefs.favorites.iter().map(String::as_str).collect();
+    let active = s.picker_active(items);
     let selected = s.picker_current(Kind::Model);
     let mut list = pop::List::new("picker-options", LIST).stuck_headers(p);
     let ws_header = s.picker_workspace_header();
     let mut group = "";
-    for item in &items {
+    for item in items {
         if item.group != group {
             let heading = if item.heading.is_empty() { item.group.as_str() } else { item.heading.as_str() };
             let key = format!("group-{}", item.group);
@@ -138,7 +144,7 @@ fn list<S: PickerHost>(s: &S, p: &Pal) -> El {
             group = &item.group;
         }
         let lit = active.as_deref() == Some(item.key.as_str());
-        list.option(model_row(s, p, item, lit, item.key == selected, &pk.search.text), lit);
+        list.option(model_row(s, p, item, lit, item.key == selected, &query, &favorited), lit);
     }
     if items.is_empty() {
         list.other(el().key("picker-empty").w_full().h(EMPTY_H).center().transition(Transition::none())
@@ -151,14 +157,14 @@ fn list<S: PickerHost>(s: &S, p: &Pal) -> El {
 /// A model's row (`select-dialog.tsx:911-979`, `select-dialog.css:177-218`): its check slot, its
 /// name with the query marked, its provider after it in Favorites and Recent, Free and Latest,
 /// and on the lit row the effort it would run with and a chevron. A press picks it.
-fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bool, query: &str) -> El {
+fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bool, query: &str, favorited: &HashSet<&str>) -> El {
     let key = item.key.clone();
     let pick = key.clone();
     let name = match search_match(&item.label, query) {
         Some(r) => rich(item.label.clone(), vec![Span::new(r.start, r.end).color(p.accent)]),
         None => text(item.label.clone()),
     };
-    let starred = item.group != FAVORITES && s.pickers().prefs.is_favorite(&key);
+    let starred = item.group != FAVORITES && favorited.contains(key.as_str());
     // The Free group's header already says so (`select-dialog.tsx:1136`).
     let show_free_badge = item.free && item.group != FREE;
     let words = row().key("name").grow(1.0).shrink().min_w(0.0).gap(6.0).center_y()
@@ -227,14 +233,17 @@ fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bo
 
 /// Where the query first shows in a model's name, ignoring case: the one stretch Desktop's
 /// `SearchHighlight` marks (`search-list.tsx:385-411`). None when it isn't there as typed, or
-/// when lowercasing moves the name's offsets.
-fn search_match(name: &str, query: &str) -> Option<std::ops::Range<usize>> {
-    let needle = query.trim().to_lowercase();
-    let hay = name.to_lowercase();
-    if needle.is_empty() || hay.len() != name.len() {
+/// when lowercasing moves the name's offsets. `needle` is the already-lowercased query, done once
+/// per frame rather than once per row.
+fn search_match(name: &str, needle: &str) -> Option<std::ops::Range<usize>> {
+    if needle.is_empty() {
         return None;
     }
-    hay.find(&needle).map(|at| at..at + needle.len())
+    let hay = name.to_lowercase();
+    if hay.len() != name.len() {
+        return None;
+    }
+    hay.find(needle).map(|at| at..at + needle.len())
 }
 
 /// A `ghost-muted` button at the search's end (`select-dialog.tsx:1010-1034`): it closes the

@@ -23,6 +23,8 @@ pub struct ModelPrefs {
     /// `default` for none (`ModelState.variant`, keyed `provider/model` there).
     variants: BTreeMap<String, String>,
     write: Option<Write>,
+    /// Bumped on every change, so a cached model list knows when these are stale.
+    version: u64,
 }
 
 fn keys(v: &Value) -> Vec<String> {
@@ -46,7 +48,7 @@ impl ModelPrefs {
         let variants = v["variant"].as_object().into_iter().flatten()
             .filter_map(|(k, variant)| Some((k.split_once('/').map(|(p, m)| format!("{p}:{m}"))?, variant.as_str()?.to_owned())))
             .collect();
-        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, write }
+        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, write, version: 0 }
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {
@@ -60,6 +62,7 @@ impl ModelPrefs {
 
     /// Shows or hides models in the list, as Manage models' switches do.
     pub fn set_visibility<'a>(&mut self, keys: impl IntoIterator<Item = &'a str>, shown: bool) {
+        self.version = self.version.wrapping_add(1);
         for key in keys {
             match self.user.iter_mut().find(|(k, _)| k == key) {
                 Some(entry) => entry.1 = shown,
@@ -71,6 +74,7 @@ impl ModelPrefs {
 
     /// Stars or unstars a model; a new favourite goes first.
     pub fn toggle_favorite(&mut self, key: &str) {
+        self.version = self.version.wrapping_add(1);
         if self.is_favorite(key) {
             self.favorites.retain(|k| k != key);
         } else {
@@ -81,6 +85,7 @@ impl ModelPrefs {
 
     /// A pick: first in Recent, once.
     pub fn picked(&mut self, key: &str) {
+        self.version = self.version.wrapping_add(1);
         self.recent.retain(|k| k != key);
         self.recent.insert(0, key.to_owned());
         self.recent.truncate(RECENT_LIMIT);
@@ -99,7 +104,34 @@ impl ModelPrefs {
             return;
         }
         self.variants.insert(key.to_owned(), variant.to_owned());
+        self.version = self.version.wrapping_add(1);
         self.save();
+    }
+
+    /// Changes to `favorites`, `recent`, `user` or `variants` since this number last differed.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Replaces Favorites (newest first), bumping the version a cached model list keys on.
+    pub fn set_favorites(&mut self, favorites: Vec<String>) {
+        self.favorites = favorites;
+        self.version = self.version.wrapping_add(1);
+        self.save();
+    }
+
+    /// Replaces Recent (newest first), bumping the version a cached model list keys on.
+    pub fn set_recent(&mut self, recent: Vec<String>) {
+        self.recent = recent;
+        self.version = self.version.wrapping_add(1);
+        self.save();
+    }
+
+    /// Empties the lists (a fixture's fresh world), keeping the write hook and bumping the version.
+    pub fn reset(&mut self) {
+        let write = self.write;
+        *self = ModelPrefs { write, ..Default::default() };
+        self.version = self.version.wrapping_add(1);
     }
 
     fn save(&self) {

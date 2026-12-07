@@ -305,9 +305,9 @@ pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: boo
 /// The open menu (agent, effort or project), above its trigger.
 pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
     let Some(kind) = s.pickers().open() else { return el() };
-    let active = s.picker_active();
-    let selected = s.picker_current(kind);
     let items = s.picker_items();
+    let active = s.picker_active(&items);
+    let selected = s.picker_current(kind);
     // The widest option with `gap` before its check, the row's padding and the surface's inset.
     let hug = |gap: f32| {
         let label = items.iter().map(|i| rune::text::measure(&i.label, &[], crate::style::UI, None).0).fold(0.0, f32::max);

@@ -211,6 +211,8 @@ pub struct PickerCatalog {
     pub agent_models: SharedAgentModels,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
+    /// Each model's normalized search text, rebuilt when this catalog's `Tracked` version moves.
+    pub(crate) search: cache::SearchIndex,
 }
 
 /// Window-scoped composer picker UI state (open overlay, search, highlight, picks, hover, prefs).
@@ -243,6 +245,9 @@ pub struct PickersState {
     /// Whether the pointer is currently over the composer box (used to reveal the default effort
     /// chip without lighting on prompt keyboard focus, `editor.css:87`).
     pub composer_hovered: bool,
+    /// The last model list built, by a key of the query and the state it reads: a frame that
+    /// changed none of them reuses it instead of scoring the whole catalog again.
+    pub(crate) items_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<Item>>)>>,
 }
 
 /// Per-server [`PickerCatalog`] and window-scoped [`PickersState`], split into two [`Tracked`]

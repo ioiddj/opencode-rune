@@ -19,7 +19,6 @@ pub mod machine;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::hash::{Hash, Hasher};
 
 use rune::machine::Attempt;
 use rune::{El, PointerEvent, Tx};
@@ -84,8 +83,8 @@ pub struct Hover {
     revealed: RefCell<Option<(String, u64)>>,
     /// Where the list and the flyout draw, in window points ([`El::on_drawn_layout_tx`]): the
     /// flyout flips beside its row where it doesn't fit, which layout doesn't know.
-    list: Option<Rect>,
-    flyout: Option<Rect>,
+    list: Cell<Option<Rect>>,
+    flyout: Cell<Option<Rect>>,
     /// The flyout's option under the pointer, by the model whose flyout it is.
     lit: Option<(String, String)>,
     /// Where the model list scrolled to and where its group headers sit, for the pinned
@@ -98,15 +97,19 @@ pub struct Hover {
     pub(crate) list_group: Cell<Option<usize>>,
 }
 
+/// One header row's span: its top in content points, its height, its heading, and the item
+/// index of its workspace lead row, if it is one.
+pub(crate) type HeaderSpan = (f32, f32, String, Option<usize>);
+
 /// The model list's scroll offset and header positions (`top`, height, heading per header).
 #[derive(Clone, Debug, Default)]
 pub struct ListScroll {
     pub offset: Rc<Cell<f32>>,
-    pub headers: Rc<RefCell<Vec<(f32, f32, String, Option<usize>)>>>,
+    pub headers: Rc<RefCell<Vec<HeaderSpan>>>,
 }
 
 /// The pinned header at `offset`: the last header whose top scrolled above it.
-fn group_at(headers: &[(f32, f32, String, Option<usize>)], offset: f32) -> Option<usize> {
+fn group_at(headers: &[HeaderSpan], offset: f32) -> Option<usize> {
     headers.iter().rposition(|(top, _, _, _)| offset > *top)
 }
 
@@ -149,7 +152,7 @@ pub fn in_triangle(apex: Point, flyout: Rect, p: Point) -> bool {
 /// flyout, a model row (`[data-slot="search-list-row"]`) rather than a header or the list's
 /// padding, or anything else. `then` hears it after the handler.
 fn onto<S: PickerHost>(s: &S, at: Point, tx: &mut Tx, then: impl FnOnce(&mut S, Onto, &mut Tx) + 'static) {
-    if s.pickers().hover.flyout.is_some_and(|f| at[0] >= f[0] && at[0] <= f[0] + f[2] && at[1] >= f[1] && at[1] <= f[1] + f[3]) {
+    if s.pickers().hover.flyout.get().is_some_and(|f| at[0] >= f[0] && at[0] <= f[0] + f[2] && at[1] >= f[1] && at[1] <= f[1] + f[3]) {
         return tx.element_at_in("effort-flyout", at[0], at[1], move |s: &mut S, _, tx: &mut Tx| then(s, Onto::Flyout, tx));
     }
     tx.element_at_in("picker-scroll", at[0], at[1], move |s: &mut S, picked, tx: &mut Tx| {
@@ -223,7 +226,7 @@ pub trait ModelHover: PickerHost + Sized + 'static {
             return;
         }
         h.row_at.set(Some(at));
-        let flyout = h.flyout;
+        let flyout = h.flyout.get();
         let items = self.picker_items_cached();
         let active = self.picker_active(&items);
         h.pending.borrow_mut().push(Pending::RowMoved { id: key.to_owned(), active, point: at, flyout, clock: tx.clock() });
@@ -253,12 +256,12 @@ pub trait ModelHover: PickerHost + Sized + 'static {
             // Rune hears a row's move before the last row's leave, so an opening that has moved
             // on to the next row is that row's.
             State::Opening { id, .. } if id == key => {
-                let flyout = self.pickers().hover.flyout;
+                let flyout = self.pickers().hover.flyout.get();
                 self.pickers().hover.pending.borrow_mut().push(Pending::RowLeft { onto: Onto::Outside, point, flyout, clock });
                 tx.live_only();
             }
             State::Open { .. } | State::Aiming { .. } => onto(self, point, tx, move |s: &mut Self, onto, tx: &mut Tx| {
-                let flyout = s.pickers().hover.flyout;
+                let flyout = s.pickers().hover.flyout.get();
                 s.pickers().hover.pending.borrow_mut().push(Pending::RowLeft { onto, point, flyout, clock });
                 tx.live_only();
             }),
@@ -302,7 +305,7 @@ pub trait ModelHover: PickerHost + Sized + 'static {
         let clock = tx.clock();
         onto(self, at, tx, move |s: &mut Self, onto, tx: &mut Tx| {
             if onto == Onto::Outside {
-                let flyout = s.pickers().hover.flyout;
+                let flyout = s.pickers().hover.flyout.get();
                 s.pickers().hover.pending.borrow_mut().push(Pending::PointerOutside { point: at, flyout, clock });
                 tx.live_only();
             }
@@ -333,7 +336,7 @@ pub fn poll<S: PickerHost + 'static>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
         return acted;
     }
     // What the pointer did, it did in the input before this frame.
-    let h = &mut s.pickers_mut().hover;
+    let h = &s.pickers().hover;
     let pointer = h.pointer.get();
     if let Pointer::Moved(p) = pointer {
         h.pointer.set(Pointer::Still(p));
@@ -359,14 +362,18 @@ pub fn poll<S: PickerHost + 'static>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
     if regrouped {
         s.pickers().hover.list_group.set(group);
     }
-    let query = s.pickers().search.text.clone();
     let items = s.picker_items_cached();
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    items.iter().for_each(|i| i.key.hash(&mut hasher));
-    let rows = hasher.finish();
-    let revealed = s.pickers().hover.revealed.borrow().clone();
-    let fresh = revealed.as_ref().is_none_or(|(q, _)| *q != query);
-    let changed = revealed.as_ref().is_some_and(|(q, r)| *q == query && *r != rows);
+    // The cached items' identity stands in for their content: a new Rc means the query, the
+    // catalog, the prefs or the locale changed since the last reveal.
+    let rows = (Rc::as_ptr(&items) as u64) ^ (items.len() as u64);
+    let (fresh, changed) = {
+        let revealed = s.pickers().hover.revealed.borrow();
+        let text = s.pickers().search.text.as_str();
+        (
+            revealed.as_ref().is_none_or(|(q, _)| q != text),
+            revealed.as_ref().is_some_and(|(q, r)| q == text && *r != rows),
+        )
+    };
     if fresh {
         // A new query starts from its first row at the top, the flyout beside it
         // (`search-list.tsx:132-140`, `select-dialog.tsx:689-692`); so does the dialog opening.
@@ -393,6 +400,7 @@ pub fn poll<S: PickerHost + 'static>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
         }
     }
     {
+        let query = s.pickers().search.text.clone();
         let mut slot = s.pickers().hover.revealed.borrow_mut();
         if slot.as_ref() != Some(&(query.clone(), rows)) {
             *slot = Some((query, rows));
@@ -427,7 +435,7 @@ pub fn row<S: PickerHost + 'static>(e: El, key: &str) -> El {
 /// beside its row.
 pub fn scroll<S: PickerHost + 'static>(e: El) -> El {
     e.on_drawn_layout_tx(|s: &mut S, r, tx: &mut Tx| {
-        let was = s.pickers_mut().hover.list.replace(r);
+        let was = s.pickers().hover.list.replace(Some(r));
         if was.is_some_and(|w| w != r) {
             s.model_flyout_dismissed(tx);
         }
@@ -441,7 +449,7 @@ pub fn scroll<S: PickerHost + 'static>(e: El) -> El {
 /// The flyout: where it draws, and the pointer reaching it.
 pub fn flyout<S: PickerHost + 'static>(e: El) -> El {
     e.on_drawn_layout_tx(|s: &mut S, r, tx: &mut Tx| {
-        s.pickers_mut().hover.flyout = Some(r);
+        s.pickers().hover.flyout.set(Some(r));
         tx.live_only();
     })
     .on_hover_change(|s: &mut S, inside, tx: &mut Tx| {

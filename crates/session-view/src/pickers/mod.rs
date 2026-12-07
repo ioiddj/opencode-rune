@@ -28,6 +28,7 @@ pub mod workspace;
 
 use std::collections::{HashMap, HashSet};
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 use std::sync::Arc;
 
 pub use opencode_kit::model::{AttachmentInput, Model};
@@ -204,6 +205,12 @@ pub struct PickerCatalog {
     pub(crate) search: cache::SearchIndex,
 }
 
+/// The flattened dialog rows for one items/version pair.
+type FlatCache = Option<(Rc<Vec<Item>>, bool, Rc<dialog::FlatData>)>;
+
+/// The favorites as a set, by `ModelPrefs::version`.
+type FavCache = Option<(u64, Rc<std::collections::HashSet<String>>)>;
+
 /// Window-scoped composer picker UI state (open overlay, search, highlight, picks, hover, prefs).
 #[derive(Default)]
 pub struct PickersState {
@@ -240,7 +247,9 @@ pub struct PickersState {
     pub(crate) items_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<Item>>)>>,
     /// The dialog's flattened rows for the cached items, by the items' `Rc` identity and
     /// whether the workspace header is present (which decides lead headers).
-    pub(crate) flat_cache: std::cell::RefCell<Option<(std::rc::Rc<Vec<Item>>, bool, std::rc::Rc<dialog::FlatData>)>>,
+    pub(crate) flat_cache: std::cell::RefCell<FlatCache>,
+    /// The favorites as a set, by `ModelPrefs::version`, so a rebuild does not re-clone them.
+    pub(crate) fav_cache: std::cell::RefCell<FavCache>,
 }
 
 /// Per-server [`PickerCatalog`] and window-scoped [`PickersState`], split into two [`Tracked`]

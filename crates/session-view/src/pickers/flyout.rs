@@ -39,10 +39,6 @@ pub trait EffortFlyout: PickerHost + Sized + 'static {
 
 impl<S: PickerHost + 'static> EffortFlyout for S {}
 
-/// What the flyout hangs from, inside the model row `key` while its flyout is open: a line
-/// across the row 2 pt above it, so the flyout's first option, 2 pt into it, lands level with
-/// the row.
-
 /// Element key of the keyboard-highlighted option inside `#effort-flyout` (`effort-default`,
 /// `effort-<variant>`, or `effort-favorite`), wired as `active_descendant` on `#picker-search`
 /// so VoiceOver and UI Automation announce flyout navigation while focus remains in the search box.

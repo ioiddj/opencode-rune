@@ -38,13 +38,15 @@ pub fn normalize(value: &str) -> String {
 pub struct Query {
     needle: String,
     tight: String,
+    chars: Vec<char>,
 }
 
 impl Query {
     pub fn new(query: &str) -> Query {
         let needle = normalize(query);
         let tight = needle.replace(' ', "");
-        Query { needle, tight }
+        let chars = needle.chars().filter(|c| !c.is_whitespace()).collect();
+        Query { needle, tight, chars }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -90,7 +92,7 @@ pub fn score_prepared(query: &Query, fields: &[PreparedField]) -> Option<i64> {
         } else if let Some(at) = field.packed.find(tight).filter(|_| !tight.is_empty()) {
             Some(CONTAINS + near + 200 - at as i64 * 2 - len)
         } else {
-            scattered(needle, text).map(|s| (s + near).clamp(1, SCATTERED - 1))
+            scattered(&query.chars, text).map(|s| (s + near).clamp(1, SCATTERED - 1))
         };
         best = best.max(hit);
     }
@@ -106,8 +108,7 @@ pub fn score(query: &str, fields: &[&str]) -> Option<i64> {
 /// Letters of `query` anywhere in `value`, in order: a run of them, and one at the start of a
 /// word, count for more, as Rune's combobox scores them. The query's spaces are skipped, so
 /// "gpt 5" still reaches "gpt55".
-fn scattered(query: &str, value: &str) -> Option<i64> {
-    let needle: Vec<char> = query.chars().filter(|c| !c.is_whitespace()).collect();
+fn scattered(needle: &[char], value: &str) -> Option<i64> {
     let (mut at, mut score, mut run, mut word) = (0, 0, false, true);
     for c in value.chars() {
         if c == ' ' {

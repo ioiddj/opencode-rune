@@ -238,6 +238,9 @@ pub struct PickersState {
     /// The last model list built, by a key of the query and the state it reads: a frame that
     /// changed none of them reuses it instead of scoring the whole catalog again.
     pub(crate) items_cache: std::cell::RefCell<Option<(u64, std::rc::Rc<Vec<Item>>)>>,
+    /// The dialog's flattened rows for the cached items, by the items' `Rc` identity and
+    /// whether the workspace header is present (which decides lead headers).
+    pub(crate) flat_cache: std::cell::RefCell<Option<(std::rc::Rc<Vec<Item>>, bool, std::rc::Rc<dialog::FlatData>)>>,
 }
 
 /// Per-server [`PickerCatalog`] and window-scoped [`PickersState`], split into two [`Tracked`]

@@ -42,10 +42,6 @@ impl<S: PickerHost + 'static> EffortFlyout for S {}
 /// What the flyout hangs from, inside the model row `key` while its flyout is open: a line
 /// across the row 2 pt above it, so the flyout's first option, 2 pt into it, lands level with
 /// the row.
-pub fn anchor<S: PickerHost>(s: &S, key: &str) -> Option<El> {
-    (s.pickers().hover.flyout_model() == Some(key) && s.pickers().open() == Some(Kind::Model)).then_some(())?;
-    Some(el().key("effort-anchor").pin(Some(0.0), Some(-MENU.inset), Some(0.0), None).h(0.0).transition(Transition::none()))
-}
 
 /// Element key of the keyboard-highlighted option inside `#effort-flyout` (`effort-default`,
 /// `effort-<variant>`, or `effort-favorite`), wired as `active_descendant` on `#picker-search`
@@ -100,21 +96,24 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     list = list.child(separator(p, "details-separator"));
     list = list.child(details(p, &model.group, pk.catalog.limits.get(&model.key).copied().unwrap_or(0), &model.inputs, model.tools));
     let menu = super::hover::flyout::<S>(pop::surface::<S>(p, MENU, "effort-flyout", opencode_i18n::t!("ui.promptInput.chooseVariant")).w(W).child(list));
-    let mut placed = menu.anchored("effort-anchor", Side::Right, Align::Start, GAP).anchored_round();
+    // Anchored to the row itself (lifted 2 pt by the inset, as the old anchor element was):
+    // the row is in the layout from the frame it lights, so the flyout resolves at once
+    // instead of a frame late under `virtual_rows`.
+    let mut placed = menu.anchored(format!("option-{flyout}"), Side::Right, Align::Start, GAP).offset(0.0, -MENU.inset).anchored_round();
     // Match Official `placeFlyout` (`select-dialog-machine.ts:554-572`): keep full 160 pt width
     // and slide inward over the dialog layer when neither side has room (instead of shrinking
     // `max_width` via `anchored_fit`).
-    if let Some(dx) = slide_inward_dx() {
+    if let Some(dx) = slide_inward_dx(&format!("option-{flyout}")) {
         placed = placed.offset(dx, 0.0).offset_motion(rune::Anim::INSTANT);
     }
     Some(placed)
 }
 
-/// Horizontal slide needed when neither side of `"effort-anchor"` fits `W` inside the dialog
+/// Horizontal slide needed when neither side of the row fits `W` inside the dialog
 /// layer (`select-dialog-machine.ts:560-564`). Returns `None` when Rune's default `anchored`
 /// placement already matches `placeFlyout`.
-fn slide_inward_dx() -> Option<f32> {
-    let row = rune::memo::layout("effort-anchor")?;
+fn slide_inward_dx(row_key: &str) -> Option<f32> {
+    let row = rune::memo::layout(row_key)?;
     let layer = rune::memo::layout("picker-model-scrim")?;
     let rtl = opencode_i18n::direction() == opencode_i18n::Direction::Rtl;
     let (l_left, l_right) = (layer[0], layer[0] + layer[2]);

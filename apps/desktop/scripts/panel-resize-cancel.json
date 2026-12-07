@@ -1,0 +1,6 @@
+{
+  "events": [
+    { "t": 0.3, "type": "drag", "key": "side-resize", "dx": 160, "dur": 1.0 },
+    { "t": 0.8, "type": "key", "name": "Escape" }
+  ]
+}

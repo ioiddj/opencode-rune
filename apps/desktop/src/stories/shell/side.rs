@@ -409,4 +409,6 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("side-new-tab", scene_side_new_tab),
     ("browser-new-tab-links", scene_browser_new_tab_links),
     ("context-tab", scene_context_tab),
+    // A stable side region beside the chat, for resize-handle input scripts.
+    ("panel-resize", |s| init_close_last(s)),
 ]);

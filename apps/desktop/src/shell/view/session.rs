@@ -41,6 +41,8 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page: El, with_header: bo
     // The column's width is a thread-local the composer reads too: set every build, even
     // when the region is reused or held.
     let content_w = session_view::TimelineHost::content_width(s);
+    // While a divider drags, the timeline region rebuilds per 8 pt bucket, not per pixel.
+    let content_w_input = if s.kernel.slots.get(&crate::panels::SIDE).is_resizing() { (content_w / 8.0).floor() * 8.0 } else { content_w };
     session_view::style::set_content_w(content_w);
     // Evaluate `toggle_in_strip` outside `timeline-fade` so panel-resize mutations to
     // `panels::SIDE` do not invalidate the timeline or header while `toggle_in_strip` and
@@ -60,7 +62,7 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page: El, with_header: bo
                 (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
                 opencode_i18n::locale().id(),
                 super::chrome::chrome(),
-                content_w.to_bits(),
+                content_w_input.to_bits(),
                 (with_header, toggle_in_strip),
                 session_view::style::hover_none(),
                 session_view::style::permanent_cpu_canvas(),

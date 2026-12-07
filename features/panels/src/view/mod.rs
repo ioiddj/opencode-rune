@@ -12,7 +12,7 @@ use crate::SessionPane;
 use crate::drag::note_zones;
 use crate::host::PanelsHost;
 use crate::keys::closing_side_entry;
-use crate::resize::{ResizeEvent, step_resize_drag};
+use crate::resize::{ResizeEffect, ResizeEvent, step_resize_drag};
 use crate::state::{
     CloseTabGuardEvent, ResolvedRegion, SPLIT_MIN_H, resolve_side_region, session_side_mut, side_mounted, side_open,
     toggle_side_region,
@@ -113,13 +113,16 @@ pub fn side_region<H: PanelsHost + 'static>(
     let col_open = on_session && side_open(host);
     let shown = col_open || cx.layout_size("side-region").is_some_and(|[sw, _]| sw > 0.5);
     let w = side_width(host, laid_w);
+    // While a divider drags, the region rebuilds per 8 pt bucket (the panels' own
+    // quantization) instead of per pixel; the build still uses the live width.
+    let w_input = if host.side().is_resizing() { (w / 8.0).floor() * 8.0 } else { w };
     let scale = cx.env().scale;
     let chrome = host.panel_chrome();
     let inputs = (
         (p.theme, p.generation, p.dark),
         opencode_i18n::locale().id(),
         (chrome.top.to_bits(), chrome.foot.to_bits(), chrome.stamp),
-        (on_session, col_open, shown, w.to_bits()),
+        (on_session, col_open, shown, w_input.to_bits()),
         bottom_reserve.to_bits(),
         crate::width::active_compact_in_pane(host, SessionPane::Side),
         host.plugin_surfaces_version(),
@@ -128,11 +131,13 @@ pub fn side_region<H: PanelsHost + 'static>(
         main[1].to_bits(),
         scale.to_bits(),
         // Keycaps, the `col_h` fallback and `plugin_field_focused` read these without a Tracked
-        // cell (a nested group keeps the tuple within Rune's 12-wide Hash impls).
+        // cell (a nested group keeps the tuple within Rune's 12-wide Hash impls). The split
+        // ratio is quantized while its divider drags, like the width above.
         (
             opencode_ui::keymap::overrides::version(),
             host.zoom().to_bits(),
             host.plugin_focus_version(),
+            (if host.side().split_resize.dragging() { (split_ratio(host) / 0.02).floor() * 0.02 } else { split_ratio(host) }).to_bits(),
         ),
     );
     let region = rune::region_with("side-region", inputs, || {
@@ -439,15 +444,34 @@ fn on_split_resize_drag(host: &mut dyn PanelsHost, col_h: f32, split_h: f32, d: 
         Phase::Move => ResizeEvent::Move { by: -d.dy },
         Phase::Up => ResizeEvent::Up { cancelled: d.cancelled() },
     };
-    if step_resize_drag(
-        host,
-        event,
-        |s| s.split_resize,
-        |s, r| s.split_resize = r,
-        stored,
-        |h| (col_h > 1.0).then(|| 1.0 - h.clamp(SPLIT_MIN_H, SPLIT_MIN_H.max(col_h - SPLIT_MIN_H)) / col_h),
-        |st, v| st.split_ratio = v,
-    ) {
+    // Like the chat divider: a Move writes only the drag cell, the tracked ratio lands on release.
+    let prev = host.side().split_resize;
+    let mut next = prev;
+    let effect = next.step(event);
+    let mut changed = !next.same_bits(prev);
+    if let ResizeEffect::Size(v) = effect {
+        let lo = SPLIT_MIN_H;
+        let hi = SPLIT_MIN_H.max(col_h - SPLIT_MIN_H);
+        let ratio = 1.0 - v.clamp(lo, hi) / col_h;
+        if col_h > 1.0 && stored.map(f32::to_bits) != Some(ratio.to_bits()) {
+            if host.side().drag_split.get() != Some(ratio) {
+                changed = true;
+            }
+            host.side().drag_split.set(Some(ratio));
+        }
+    }
+    if !next.same_bits(prev) {
+        host.side_mut().split_resize = next;
+    }
+    if matches!(d.phase, Phase::Up)
+        && let Some(r) = host.side().drag_split.take()
+        && stored.map(f32::to_bits) != Some(r.to_bits())
+        && let Some(sid) = host.panel_session_id().map(str::to_owned)
+    {
+        changed = true;
+        session_side_mut(host, &sid).split_ratio = Some(r);
+    }
+    if changed {
         tx.instant();
     } else {
         tx.live_only();
@@ -505,15 +529,34 @@ fn on_chat_resize_drag(host: &mut dyn PanelsHost, chat: f32, max: f32, d: &Drag,
         },
         Phase::Up => ResizeEvent::Up { cancelled: d.cancelled() },
     };
-    if step_resize_drag(
-        host,
-        event,
-        |s| s.chat_resize,
-        |s, r| s.chat_resize = r,
-        stored,
-        |w| Some(w.clamp(SESSION_MIN_W, hi_w)),
-        |st, v| st.session_width = v,
-    ) || mutated {
+    // Like `step_resize_drag`, but a Move writes only the drag cell: committing each move to
+    // the tracked session width would rebuild the side region (and re-render every panel)
+    // on every pixel of the drag. The tracked width lands once, on release.
+    let prev = host.side().chat_resize;
+    let mut next = prev;
+    let effect = next.step(event);
+    if let ResizeEffect::Size(v) = effect {
+        let v = v.clamp(SESSION_MIN_W, hi_w);
+        if stored.map(f32::to_bits) != Some(v.to_bits()) {
+            if host.side().drag_chat_w.get() != Some(v) {
+                mutated = true;
+            }
+            host.side().drag_chat_w.set(Some(v));
+        }
+    }
+    if !next.same_bits(prev) {
+        mutated = true;
+        host.side_mut().chat_resize = next;
+    }
+    if matches!(d.phase, Phase::Up)
+        && let Some(v) = host.side().drag_chat_w.take()
+        && stored.map(f32::to_bits) != Some(v.to_bits())
+        && let Some(sid) = host.panel_session_id().map(str::to_owned)
+    {
+        mutated = true;
+        session_side_mut(host, &sid).session_width = Some(v);
+    }
+    if mutated {
         tx.instant();
     } else {
         tx.live_only();

@@ -265,6 +265,11 @@ pub fn side_wide(host: &dyn PanelsHost) -> bool {
 /// The chat panel's width beside an open side region (`resizedWidth`).
 pub fn chat_width(host: &dyn PanelsHost, zoomed_w: f32) -> f32 {
     let avail = session_row_available(host, zoomed_w);
+    // Mid-drag the width lives in a cell, not the tracked session width, so moving the
+    // divider does not invalidate the regions that read `side()`.
+    if let Some(dw) = host.side().drag_chat_w.get() {
+        return dw.min(avail).max(SESSION_MIN_W.min(avail));
+    }
     if active_compact_in_pane(host, SessionPane::Side).is_some() {
         return (avail - COMPACT_SIDE_W).max(SESSION_MIN_W).min(avail);
     }
@@ -292,6 +297,10 @@ fn routed_side(host: &dyn PanelsHost) -> Option<&SessionSideState> {
 
 /// The side pane's share of the side region's height while a pane splits below it.
 pub fn split_ratio(host: &dyn PanelsHost) -> f32 {
+    // Mid-drag the ratio lives in a cell, not the tracked session state (see `chat_width`).
+    if let Some(r) = host.side().drag_split.get() {
+        return r;
+    }
     routed_side(host).and_then(|st| st.split_ratio).unwrap_or(SPLIT_DEFAULT_RATIO)
 }
 

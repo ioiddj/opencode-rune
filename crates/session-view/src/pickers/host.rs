@@ -557,6 +557,8 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
     let (favorites, recent, raw_groups) = if searching {
         let q = search::Query::new(&pk.search.text);
         let rows = pk.catalog.search.rows();
+        // sync_search rebuilds the index in the poll, so a short index here is a bug, not a state.
+        debug_assert_eq!(rows.len(), pk.catalog.models.len(), "search index out of sync with the catalog");
         let hits = pk.catalog.models.iter().zip(&*rows)
             .filter(|(m, _)| pk.visible(m))
             .filter_map(|(m, f)| search::score_prepared(&q, f).map(|score| (score, m)));

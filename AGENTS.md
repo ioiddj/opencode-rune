@@ -202,6 +202,32 @@ command + skill cover them.
 - State machines are explicit: one `enum State`, one
   `step(&mut State, Event) -> Effects`; never encode state in flag combos.
 
+## Tracking upstream (no contribution)
+
+This clone tracks `anomalyco/opencode-rune` without contributing (yet). Git
+discipline, so upstream drift stays a mechanical chore instead of a surprise:
+
+- `dev` is a pure mirror of `origin/dev`: fast-forward only, never commit on it.
+- `local/perf` carries the local patch series on top. Small, logical commits
+  keep rebases mechanical; expect conflicts in churned files (pickers, panels).
+- Cadence (weekly, or whenever the pre-commit hook warns): run
+  `scripts/track-upstream.sh` — it fetches, reports ahead/behind, and previews
+  the rebase with `git merge-tree` without touching the tree (exit 1 =
+  conflicts predicted). `scripts/track-upstream.sh --update` tags the current
+  state (`local/YYYY-MM-DD-HHMM`), fast-forwards the mirror, and rebases
+  `local/perf`, stopping on conflicts for manual resolution
+  (`git rebase --continue` / `--abort`; the tag is the known-good state).
+- Reminder hook (non-blocking): `git config core.hooksPath scripts/hooks`
+  enables `scripts/hooks/pre-commit`, which warns at commit time when HEAD is
+  behind `origin/dev`. The config is per-clone — redo it after a fresh clone.
+- Rebuild and sanity-run after every rebase (`CARGO_BUILD_JOBS=4`, picker
+  exercise + drag scripts in `apps/desktop/scripts/`). Upstream fixes some of
+  our patches verbatim; drop superseded commits (`git rebase --skip`) instead
+  of hand-merging duplicates.
+- Never push (no fork). If contributing later: fork, push a branch there, PR
+  against `dev`; per repo convention, Rune rev pins stay on Rune's `dev`
+  branch and upstream fixes land in `anomalyco/rune` first.
+
 ## Performance, memory, and display fixes
 
 The recurring failure mode is a **rebuild**, not a draw: Rune regions/memos

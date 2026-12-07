@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Warn (never block) when HEAD is behind origin/dev, so the weekly upstream
+# rebase is not forgotten. Enable with:
+#   git config core.hooksPath scripts/hooks
+behind=$(git rev-list --count HEAD..origin/dev 2>/dev/null || echo 0)
+if [ "$behind" != "0" ]; then
+    echo "track-upstream: HEAD is $behind commit(s) behind origin/dev — run scripts/track-upstream.sh --update" >&2
+fi
+exit 0

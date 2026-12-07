@@ -136,7 +136,7 @@ struct FlatRow {
 /// The flattened list for one items/version pair: rows, header tops and the keys' hash.
 pub(crate) struct FlatData {
     rows: Rc<Vec<FlatRow>>,
-    headers: Vec<(f32, f32, String, Option<usize>)>,
+    headers: Vec<hover::HeaderSpan>,
     total_h: f32,
     version: u64,
 }
@@ -156,7 +156,18 @@ enum FlatKind {
 fn list<S: PickerHost>(s: &S, p: &Pal, items: &Rc<Vec<Item>>) -> El {
     let pk = s.pickers();
     let query = pk.search.text.trim().to_lowercase();
-    let favorited: Rc<HashSet<String>> = Rc::new(pk.prefs.favorites.iter().cloned().collect());
+    let favorited: Rc<HashSet<String>> = {
+        let ver = pk.prefs.version();
+        let hit = pk.fav_cache.borrow().as_ref().filter(|(v, _)| *v == ver).map(|(_, f)| f.clone());
+        match hit {
+            Some(f) => f,
+            None => {
+                let f: Rc<HashSet<String>> = Rc::new(pk.prefs.favorites.iter().cloned().collect());
+                *pk.fav_cache.borrow_mut() = Some((ver, f.clone()));
+                f
+            }
+        }
+    };
     let active = s.picker_active(items);
     let selected = s.picker_current(Kind::Model);
     let ws_header = s.picker_workspace_header();
@@ -170,7 +181,7 @@ fn list<S: PickerHost>(s: &S, p: &Pal, items: &Rc<Vec<Item>>) -> El {
             Some(f) => f,
             None => {
                 let mut rows: Vec<FlatRow> = Vec::with_capacity(items.len() + 8);
-                let mut headers: Vec<(f32, f32, String, Option<usize>)> = Vec::new();
+                let mut headers: Vec<hover::HeaderSpan> = Vec::new();
                 let mut y = 0.0f32;
                 let mut group = "";
                 for (idx, item) in items.iter().enumerate() {
@@ -190,8 +201,13 @@ fn list<S: PickerHost>(s: &S, p: &Pal, items: &Rc<Vec<Item>>) -> El {
                     y += above + LIST.row_h;
                 }
                 let mut hasher = std::collections::hash_map::DefaultHasher::new();
-                flat_key.hash(&mut hasher);
-                rows.iter().for_each(|r| (r.key.as_str(), r.height.to_bits()).hash(&mut hasher));
+                (flat_key, opencode_i18n::locale().id()).hash(&mut hasher);
+                rows.iter().for_each(|r| {
+                    (r.key.as_str(), r.height.to_bits()).hash(&mut hasher);
+                    if let FlatKind::Header { heading, .. } = &r.kind {
+                        heading.hash(&mut hasher);
+                    }
+                });
                 let f = Rc::new(FlatData { rows: Rc::new(rows), headers, total_h: y + LIST.inset, version: hasher.finish() });
                 *pk.flat_cache.borrow_mut() = Some((items.clone(), flat_key, f.clone()));
                 *pk.hover.list_scroll.headers.borrow_mut() = f.headers.clone();
@@ -269,7 +285,7 @@ fn list<S: PickerHost>(s: &S, p: &Pal, items: &Rc<Vec<Item>>) -> El {
         let stored = pk.hover.list_scroll.headers.borrow();
         let (top, height, heading, lead) = stored.get(gi)?;
         let next = stored.get(gi + 1).map(|h| h.0);
-        (offset > *top && next.map_or(true, |nt| offset + height < nt)).then(|| {
+        (offset > *top && next.is_none_or(|nt| offset + height < nt)).then(|| {
             // Fades out over the last 16 pt before the next header reaches the top, as the
             // stuck header's label did (`select-dialog.tsx:785-818`).
             let fade = next.map_or(1.0, |nt| ((nt - offset - height) / 16.0).clamp(0.0, 1.0));

@@ -373,9 +373,12 @@ function rawMessages(env, view, sid, raws, generation, exporting, look) {
         const first = i === 0;
         const last = i === raws.length - 1;
         const created = m.created;
-        const header = ui.row(
+        // `frame` (a box that draws per-side borders), not `row`: only a frame takes
+        // `borderSides`, which drops the shared top seam between rows.
+        const header = ui.frame(
             first ? RAW_ROW : RAW_ROW_NEXT,
             {
+                direction: "row",
                 key: `raw-${id}`,
                 label: `${kind} ${id}`,
                 corners: RAW_CORNERS[first ? 1 : 0][last && !isOpen ? 1 : 0],

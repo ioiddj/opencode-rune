@@ -395,7 +395,18 @@ fn scene_browser_new_tab_links(s: &mut App) {
     s.toggle_side_region(&mut tx);
 }
 
+/// The Context tab's raw-message list in the side region: rows past the first take the
+/// per-side border (`RAW_ROW_NEXT`) that only `ui.frame` accepts.
+fn scene_context_tab(s: &mut App) {
+    crate::open_scene(s);
+    s.finish_stream();
+    *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
+    let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+    s.show_side_tab(&sid, &panel_key("context", "main"), None);
+}
+
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("side-new-tab", scene_side_new_tab),
     ("browser-new-tab-links", scene_browser_new_tab_links),
+    ("context-tab", scene_context_tab),
 ]);

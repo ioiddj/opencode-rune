@@ -30,7 +30,7 @@ pub fn sync_picker_filter(app: &mut App, query: &str, focus: bool) {
     }
     let edit = super::super::editors::get_mut(app, PLUGIN, FILTER_EDITOR);
     edit.replace_text(query);
-    edit.focused = focus;
+    super::super::editors::set_focused(app, PLUGIN, FILTER_EDITOR, focus);
     super::super::bump();
 }
 
@@ -42,7 +42,7 @@ pub fn on_open_picker(app: &mut App, sid: &str, background: bool) {
     if focused {
         app.composer.focused = false;
         super::super::blur_fields(app);
-        super::super::editors::get_mut(app, PLUGIN, FILTER_EDITOR).focused = true;
+        super::super::editors::set_focused(app, PLUGIN, FILTER_EDITOR, true);
     }
     let pane = app.kernel.slots.get_mut(&crate::files::FILES);
     pane.filter = rune::TextEdit::new(query);

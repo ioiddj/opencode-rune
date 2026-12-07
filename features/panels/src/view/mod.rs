@@ -127,6 +127,13 @@ pub fn side_region<H: PanelsHost + 'static>(
         host.composer_focused(),
         main[1].to_bits(),
         scale.to_bits(),
+        // Keycaps, the `col_h` fallback and `plugin_field_focused` read these without a Tracked
+        // cell (a nested group keeps the tuple within Rune's 12-wide Hash impls).
+        (
+            opencode_ui::keymap::overrides::version(),
+            host.zoom().to_bits(),
+            host.plugin_focus_version(),
+        ),
     );
     let region = rune::region_with("side-region", inputs, || {
         side_region_in(host, p, (on_session, col_open, shown), w, bottom_reserve, main[1], cx)

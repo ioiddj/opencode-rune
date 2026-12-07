@@ -3,7 +3,10 @@
 //! [`PickerCatalog`] fields in O(1) via `std::mem::replace` with zero JSON re-parsing or cloning,
 //! and defers `Model::group` relabeling until [`Pickers::sync_model_groups`].
 
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+
+use opencode_search::model_search::PreparedField;
 
 use opencode_kit::model::{Model, ModelRef};
 use rune::Tracked;
@@ -216,6 +219,17 @@ impl Pickers {
     /// Relabels `catalog.models[*].group` from `catalog.providers` once when the active models
     /// slice was parsed against a different provider list. Does not touch `Tracked<PickerCatalog>`
     /// when already synchronized.
+    /// Rebuilds the model search index when the catalog changed. Runs from the frame's poll
+    /// (not a view), so a region build only ever reads it.
+    pub fn sync_search(&self) {
+        let version = Tracked::version(&self.catalog);
+        let cat = Tracked::untracked(&self.catalog);
+        if cat.search.version() == version {
+            return;
+        }
+        cat.search.sync(&cat.models, version);
+    }
+
     pub fn sync_model_groups(&mut self) {
         let needs_sync = {
             let cat = Tracked::untracked(&self.catalog);
@@ -231,5 +245,47 @@ impl Pickers {
             m.group = cat.providers.get(&m.provider).cloned().unwrap_or_else(|| m.provider.clone());
         }
         cat.cache.active_models_providers = cat.cache.active_providers;
+    }
+}
+
+/// Each model's search text, normalized once and reused until the catalog changes. Keyed by the
+/// catalog's `Tracked` version, so a direct edit to `catalog.models` still rebuilds it.
+pub(crate) struct SearchIndex {
+    version: Cell<u64>,
+    rows: RefCell<Vec<[PreparedField; 4]>>,
+}
+
+impl Default for SearchIndex {
+    fn default() -> Self {
+        // Never equal to a fresh catalog's version (0), so the first sync always builds.
+        Self { version: Cell::new(u64::MAX), rows: RefCell::new(Vec::new()) }
+    }
+}
+
+impl SearchIndex {
+    /// The version of the catalog this index was built from.
+    pub(crate) fn version(&self) -> u64 {
+        self.version.get()
+    }
+
+    /// The normalized `(name, group, provider, id)` of every model. Read-only: the index is
+    /// rebuilt in [`Pickers::sync_search`] at the frame's poll, never inside a region build.
+    pub(crate) fn rows(&self) -> std::cell::Ref<'_, Vec<[PreparedField; 4]>> {
+        self.rows.borrow()
+    }
+
+    /// Rebuilds for `version` if it moved. Called from the poll, where writing is allowed.
+    pub(crate) fn sync(&self, models: &[Model], version: u64) {
+        if self.version.get() == version {
+            return;
+        }
+        let rows: Vec<[PreparedField; 4]> = models
+            .iter()
+            .map(|m| {
+                [PreparedField::of(&m.name), PreparedField::of(&m.group), PreparedField::of(&m.provider), PreparedField::of(&m.id)]
+            })
+            .collect();
+        *self.rows.borrow_mut() = rows;
+        self.version.set(version);
     }
 }

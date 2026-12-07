@@ -18,7 +18,8 @@ const CURRENT: &str = "opencode:claude-opus-5-5";
 const KEYS: &[Trigger] = &[
     replay(open),
     Trigger { key: 'o', label: "Open or close the efforts", run: |s, _| {
-        if let Some(key) = s.picker_active() { s.toggle_effort_flyout(&key); }
+        let items = s.picker_items();
+        if let Some(key) = s.picker_active(&items) { s.toggle_effort_flyout(&key); }
     } },
     Trigger { key: 'f', label: "Press ⌘F on the lit model", run: |s, _| favorite_key(s) },
 ];
@@ -76,16 +77,16 @@ fn open(s: &mut App, _: &mut Play<App>) {
         { "id": "acme", "name": "Acme" },
         { "id": "console-acme", "name": "Anomaly / Acme" },
     ]));
-    s.composer_ext.pickers.prefs = Default::default();
+    s.composer_ext.pickers.prefs.reset();
     s.open_picker(Kind::Model);
     s.composer_ext.pickers.stage_effort(CURRENT, "xhigh");
     s.choose_picker(CURRENT);
-    s.composer_ext.pickers.prefs.recent = ["console-openai-test:gpt-6.1-terra", "openai:gpt-6-astra", "xai:grok-5"].map(str::to_owned).to_vec();
+    s.composer_ext.pickers.prefs.set_recent(["console-openai-test:gpt-6.1-terra", "openai:gpt-6-astra", "xai:grok-5"].map(str::to_owned).to_vec());
     if s.fixture_run.variant == 2 {
-        s.composer_ext.pickers.prefs.favorites = vec!["openai:gpt-6-astra".to_owned()];
+        s.composer_ext.pickers.prefs.set_favorites(vec!["openai:gpt-6-astra".to_owned()]);
     }
     if starred {
-        s.composer_ext.pickers.prefs.favorites = vec![STARRED.to_owned()];
+        s.composer_ext.pickers.prefs.set_favorites(vec![STARRED.to_owned()]);
     }
     s.composer.focused = false;
     if s.fixture_run.variant == 3 {
@@ -149,7 +150,7 @@ fn seed_free_group_catalog(s: &mut App) {
     ]);
     s.composer_ext.pickers.load_live(&models, &serde_json::json!([{"id": "build"}]));
     s.composer_ext.pickers.load_providers(&providers);
-    s.composer_ext.pickers.prefs = Default::default();
+    s.composer_ext.pickers.prefs.reset();
     s.composer.focused = false;
     s.seed_catalogs(
         vec![

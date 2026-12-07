@@ -33,31 +33,74 @@ pub fn normalize(value: &str) -> String {
     out
 }
 
+/// A query normalized once, not once per field: the plain form and its packed (space-free)
+/// form, which `compactModelSearch` matches so "gpt5" still finds "GPT-5.5".
+pub struct Query {
+    needle: String,
+    tight: String,
+}
+
+impl Query {
+    pub fn new(query: &str) -> Query {
+        let needle = normalize(query);
+        let tight = needle.replace(' ', "");
+        Query { needle, tight }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.needle.is_empty()
+    }
+}
+
+/// One searchable field, normalized once at catalog parse: its text and packed form.
+#[derive(Clone, Default)]
+pub struct PreparedField {
+    pub text: String,
+    pub packed: String,
+}
+
+impl PreparedField {
+    pub fn of(value: &str) -> PreparedField {
+        let text = normalize(value);
+        let packed = text.replace(' ', "");
+        PreparedField { text, packed }
+    }
+}
+
 /// How well `query` finds an entry with these fields (`name`, provider, id), best first;
 /// `None` when it doesn't. Starts-with beats contains, and both beat letters in order.
-pub fn score(query: &str, fields: &[&str]) -> Option<i64> {
-    let needle = normalize(query);
-    if needle.is_empty() {
+pub fn score_prepared(query: &Query, fields: &[PreparedField]) -> Option<i64> {
+    if query.is_empty() {
         return Some(0);
     }
-    // `compactModelSearch`: "gpt5" still finds "GPT-5.5".
-    let tight: String = needle.replace(' ', "");
+    let (needle, tight) = (&query.needle, &query.tight);
     let mut best: Option<i64> = None;
     for (n, field) in fields.iter().enumerate() {
         let near = -(n as i64) * FIELD;
-        let text = normalize(field);
-        let packed: String = text.replace(' ', "");
-        let len = text.chars().count().min(200) as i64;
-        let hit = if text.starts_with(&needle) || packed.starts_with(&tight) {
+        let text = field.text.as_str();
+        // Bytes, not chars: the field is capped at 200 for ranking only, and the cap need not
+        // walk the whole string.
+        let len = text.len().min(200) as i64;
+        let hit = if text.starts_with(needle) {
             Some(PREFIX + near + 200 - len)
-        } else if let Some(at) = text.find(&needle).or_else(|| packed.find(&tight).filter(|_| !tight.is_empty())) {
+        } else if let Some(at) = text.find(needle) {
+            Some(CONTAINS + near + 200 - at as i64 * 2 - len)
+        } else if field.packed.starts_with(tight) {
+            Some(PREFIX + near + 200 - len)
+        } else if let Some(at) = field.packed.find(tight).filter(|_| !tight.is_empty()) {
             Some(CONTAINS + near + 200 - at as i64 * 2 - len)
         } else {
-            scattered(&needle, &text).map(|s| (s + near).clamp(1, SCATTERED - 1))
+            scattered(needle, text).map(|s| (s + near).clamp(1, SCATTERED - 1))
         };
         best = best.max(hit);
     }
     best
+}
+
+/// [`score_prepared`] for callers without a prepared catalog (normalizes on the call).
+pub fn score(query: &str, fields: &[&str]) -> Option<i64> {
+    let fields: Vec<PreparedField> = fields.iter().map(|f| PreparedField::of(f)).collect();
+    score_prepared(&Query::new(query), &fields)
 }
 
 /// Letters of `query` anywhere in `value`, in order: a run of them, and one at the start of a

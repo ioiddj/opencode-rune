@@ -786,6 +786,8 @@ impl Feature<App> for FilesFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&FILES);
+        // The code editor's per-tab buffers ride the files feature: one per open file.
+        builder.register_slot(&crate::editor::EDITOR);
         builder.add_setup("files.waker", |s, w| s.kernel.slots.get_mut(&FILES).set_waker(w));
         // Precaution: reads `active_session_id()`, which `jobs.poll` closures may mutate.
         builder

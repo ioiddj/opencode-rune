@@ -299,7 +299,7 @@ impl<S: 'static> CodeEditor<S> {
                     let st = (gm_replace_all)(s);
                     match st.find.replace_all(&st.edit.text) {
                         Ok(new) => {
-                            st.edit.replace_text(new);
+                            st.set_text(new);
                             let text = st.edit.text.clone();
                             st.find.scan(&text);
                         }

@@ -311,6 +311,11 @@ fn write_confined_atomic(
         std::fs::create_dir_all(parent)
             .map_err(|e| format!("failed to create directories: {e}"))?;
     }
+    // Residual TOCTOU: canon_parent is checked here, then reused by path for the temp
+    // open and rename below. A local process able to swap a directory inside the root for
+    // a symlink in that window can redirect this write outside the root (the content stays
+    // caller-supplied). Not closed with openat/renameat: a same-user attacker already has
+    // that access, and a cross-user race needs a shared multi-writer workspace.
     let canon_parent =
         std::fs::canonicalize(parent).map_err(|e| format!("cannot resolve parent directory: {e}"))?;
     if !canon_parent.starts_with(&canon_root) {

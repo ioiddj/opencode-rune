@@ -31,6 +31,10 @@ pub struct Hooks {
 
 thread_local! {
     static CONTRACTS: RefCell<HashMap<String, Provided>> = RefCell::default();
+    /// The generation every id last reached. `Provide` continues from it, so an id that was
+    /// withdrawn and provided again never reuses a generation a consumer still holds: its cached
+    /// proxies would pass the generation check and call a provider VM that is gone.
+    static LAST_GENERATION: RefCell<HashMap<String, u64>> = RefCell::default();
 }
 
 /// A value a plugin half provided: plain data, and its functions by path, called in the
@@ -111,7 +115,11 @@ pub fn build(
         let value = arg_val(args, 1);
         let mut fns = Vec::new();
         let data = split(ctx, value, &mut Vec::new(), &mut fns, 0);
-        let gen_next = generation(&id) + 1;
+        let gen_next = LAST_GENERATION.with_borrow_mut(|g| {
+            let next = g.get(&id).copied().unwrap_or(0) + 1;
+            g.insert(id.clone(), next);
+            next
+        });
         let vm = provide_vm();
         CONTRACTS.with_borrow_mut(|c| {
             c.insert(

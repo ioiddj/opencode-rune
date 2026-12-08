@@ -1,0 +1,14 @@
+{
+  "events": [
+    {"t": 0.4, "type": "key", "name": "p", "ctrl": true, "alt": true, "wait_s": 2.0},
+    {"t": 1.2, "type": "tap", "key": "files-filter", "wait_s": 2.0},
+    {"t": 2.0, "type": "key", "name": ",", "ctrl": true, "wait_s": 3.0},
+    {"t": 2.6, "type": "tap", "key": "settings-nav-extensions", "wait_s": 3.0},
+    {"t": 3.2, "type": "tap", "key": "settings-extensions-tab-plugins", "wait_s": 3.0},
+    {"t": 3.8, "type": "tap", "key": "plugin-switch-review", "wait_s": 3.0},
+    {"t": 4.8, "type": "tap", "key": "plugin-switch-review", "wait_s": 3.0},
+    {"t": 6.0, "type": "tap", "key": "settings-back", "wait_s": 3.0},
+    {"t": 6.8, "type": "tap", "key": "files-filter", "wait_s": 2.0},
+    {"t": 7.5, "type": "mark", "name": "after-return"}
+  ]
+}

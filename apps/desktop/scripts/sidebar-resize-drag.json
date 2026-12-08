@@ -1,0 +1,6 @@
+{
+  "events": [
+    { "t": 0.5, "type": "drag", "key": "sidebar-resize", "dx": -120, "dur": 1.2, "wait_s": 3.0 },
+    { "t": 2.4, "type": "mark", "name": "end" }
+  ]
+}

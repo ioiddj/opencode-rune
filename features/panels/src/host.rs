@@ -110,13 +110,6 @@ pub trait PanelsHost: opencode_kernel::AppEnv {
         let _ = plugin;
         false
     }
-    /// Version of the plugin fields' focus, for regions that read [`plugin_field_focused`]
-    /// untracked (`Tracked::untracked`) and so must hash it as an input.
-    ///
-    /// [`plugin_field_focused`]: Self::plugin_field_focused
-    fn plugin_focus_version(&self) -> u64 {
-        0
-    }
     /// Blurs any focused plugin text fields (called when switching tabs or closing the side region).
     fn blur_panel_fields(&mut self) {}
 

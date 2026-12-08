@@ -18,6 +18,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $features = if ($Office -or $env:OPENCODE_DEV_OFFICE -eq '1') { 'knobs,office' } else { 'knobs' }
+# One rustc/lld child peaks ~3.3 GiB here (measured); default parallelism multiplies that past small hosts.
+if (-not $env:CARGO_BUILD_JOBS) { $env:CARGO_BUILD_JOBS = '2' }
 
 Push-Location $root
 try {

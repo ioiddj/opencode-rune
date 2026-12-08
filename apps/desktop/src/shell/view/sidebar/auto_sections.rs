@@ -125,9 +125,25 @@ fn grouped_scene(s: &mut App, layout: crate::layout_state::TabLayout) {
     s.tabs.push(crate::tabs::Tab::session("ses_grouped_other", "A session with no project", "/Users/demo/notes"));
 }
 
+/// A session with the Review tab open in the bottom dock (side tabs layout), so the
+/// `bottom-resize` and `sidebar-resize` handles mount together: the harness for
+/// `step_resize_drag` bucket-cadence drag probes across sibling panes.
+fn bottom_dock_scene(s: &mut App) {
+    crate::scenes::open_scene(s);
+    s.finish_stream();
+    s.settings.tab_layout = crate::layout_state::TabLayout::Vertical;
+    s.settings.navigation = crate::settings::Navigation::Tabs;
+    *s.layout = crate::layout_state::Shell::at_rest(s.settings.effective_tab_layout());
+    if let Some(id) = s.active_session_id().map(str::to_owned) {
+        s.open_side_tab_for_session(&id, crate::review::REVIEW_KEY, Some(crate::panels::SessionPane::Bottom), false, false);
+    }
+}
+
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     // Settings › Group tabs › By project, side tabs: a header over each project's tabs.
     ("sidebar-grouped", |s| grouped_scene(s, crate::layout_state::TabLayout::Vertical)),
+    // Review open in the bottom dock: bottom-resize + sidebar-resize drag probe stage.
+    ("bottom-dock", bottom_dock_scene),
     // The same with its first three groups collapsed: the open tab's group keeps showing it, and
     // the others say what their hidden tabs need.
     ("sidebar-grouped-collapsed", |s| {

@@ -175,10 +175,56 @@ rune_register::register!(crate::stories::STORY_LIST: Story = [
     Story::composer("Pickers/Model picker", KEYS).variants(VARIANTS),
 ]);
 
+/// Alias-twin preference stage: `GPT-6.1 Terra` under two ids in one provider, so a search
+/// collapses them through `collapse_aliases`' `row_pref` (current > favorite > recent > score).
+/// The surviving row's element key in a `--tree` dump names the winning twin id.
+fn seed_alias_twins(s: &mut App, current: &str, favorites: &[&str], recent: &[&str], query: &str) {
+    crate::open_scene(s);
+    s.finish_stream();
+    let efforts = serde_json::json!([{"id": "low"}, {"id": "high"}]);
+    let model = |id: &str, provider: &str, name: &str| {
+        serde_json::json!({"id": id, "providerID": provider, "name": name, "variants": efforts, "cost": [{"input": 3.0}]})
+    };
+    let models = serde_json::json!([
+        model("claude-opus-5-5", "opencode", "Claude Opus 5.5"),
+        model("gpt-6.1-terra", "openai", "GPT-6.1 Terra"),
+        model("gpt-6.1-terra-alias", "openai", "GPT-6.1 Terra"),
+        model("gpt-6-astra", "openai", "GPT-6 Astra"),
+    ]);
+    s.composer_ext.pickers.load_live(&models, &serde_json::json!([{"id": "build"}]));
+    s.composer_ext.pickers.load_providers(&serde_json::json!([
+        { "id": "opencode", "name": "Anomaly / OpenCode" },
+        { "id": "openai", "name": "OpenAI" },
+    ]));
+    s.composer_ext.pickers.prefs.reset();
+    s.open_picker(Kind::Model);
+    s.composer_ext.pickers.stage_effort(current, "high");
+    s.choose_picker(current);
+    s.composer_ext.pickers.prefs.set_favorites(favorites.iter().map(|x| x.to_string()).collect());
+    s.composer_ext.pickers.prefs.set_recent(recent.iter().map(|x| x.to_string()).collect());
+    s.composer.focused = false;
+    s.open_picker(Kind::Model);
+    s.composer_ext.pickers.search = rune::TextEdit::new(query);
+    s.composer_ext.pickers.search.focused = true;
+    s.composer_ext.pickers.query_changed();
+}
+
 rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
     ("model-picker-free-group", |s| {
         seed_free_group_catalog(s);
         s.open_picker(Kind::Model);
+    }),
+    // Favorite alias beats recent original (rank 2 > 1) when neither twin is current.
+    ("model-picker-alias-favorite", |s| {
+        seed_alias_twins(s, "opencode:claude-opus-5-5", &["openai:gpt-6.1-terra-alias"], &["openai:gpt-6.1-terra"], "terra");
+    }),
+    // Current original beats favorite alias (rank 3 > 2).
+    ("model-picker-alias-current", |s| {
+        seed_alias_twins(s, "openai:gpt-6.1-terra", &["openai:gpt-6.1-terra-alias"], &[], "terra");
+    }),
+    // No ranks: the exact-id twin wins on score (EXACT tier on the id field).
+    ("model-picker-alias-score", |s| {
+        seed_alias_twins(s, "opencode:claude-opus-5-5", &[], &[], "gpt-6.1-terra-alias");
     }),
     ("manage-models-free-group", |s| {
         seed_free_group_catalog(s);

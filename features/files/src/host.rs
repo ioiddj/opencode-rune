@@ -278,6 +278,13 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
         let _ = sid;
         (Vec::new(), None)
     }
+
+    /// Writes `text` to workspace-relative `path` for `sid`, confined to the workspace root.
+    /// The code editor's save; a host without filesystem writes refuses.
+    fn write_workspace_file(&mut self, sid: &str, path: &str, text: &str) -> Result<(), String> {
+        let _ = (sid, path, text);
+        Err("this host is read-only".into())
+    }
     /// Returns `(session_id, file_path)` for every open concrete `file:` tab across all sessions.
     fn all_open_file_tabs(&self) -> Vec<(String, String)> {
         Vec::new()

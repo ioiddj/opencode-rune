@@ -282,6 +282,12 @@ fn write_file(
     }
 }
 
+/// Writes `text` to `path` under `root`, confined and atomically (the code editor's save).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn write_text_at(root: &str, path: &str, text: &str) -> Result<(), String> {
+    write_confined_atomic(root, path, text.as_bytes(), false)
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn write_confined_atomic(
     root: &str,

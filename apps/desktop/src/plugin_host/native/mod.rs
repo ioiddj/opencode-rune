@@ -35,6 +35,7 @@ pub fn nodes() -> Vec<HostNode> {
     vec![
         ui_nodes::node("diffView", diff::view),
         ui_nodes::node("codeView", files::view),
+        ui_nodes::node("codeEditor", files::editor),
         ui_nodes::node("fileTree", tree::view),
         ui_nodes::node("panelSidebar", sidebar::view),
         ui_nodes::node("openInButton", open_in::view),

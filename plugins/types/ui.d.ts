@@ -56,6 +56,7 @@ declare namespace ui {
     type TerminalTabLabelProps = UiTerminalTabLabelProps;
     type BrowserSurfaceProps = UiBrowserSurfaceProps;
     type CodeViewProps = UiCodeViewProps;
+    type CodeEditorProps = UiCodeEditorProps;
     type DiffViewProps = UiDiffViewProps;
     type FileTreeProps = UiFileTreeProps;
     type PanelSidebarProps = UiPanelSidebarProps;

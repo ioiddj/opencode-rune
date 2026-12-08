@@ -5318,6 +5318,82 @@ interface UiCodeViewProps {
     revealLine?: number;
 }
 
+/** `ui.codeEditor` props. Native: editing, highlighting, find/replace, undo and saving stay in the host. */
+interface UiCodeEditorProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /** The accessible name. */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /** The file, from `Workspace.OpenDocument`. */
+    doc: CodeDocument;
+}
+
 /** `ui.diffView` props. Native: hunk layout, intraline diffing, highlighting and comment anchors stay in the host. */
 interface UiDiffViewProps {
     /** Identity among siblings across renders, and the anchor key for popovers and menus. */
@@ -11532,6 +11608,8 @@ interface UiLibrary {
     browserSurface(props: UiBrowserSurfaceProps): UiNode;
     /** A highlighted file. Native: the host renders it. */
     codeView(props: UiCodeViewProps): UiNode;
+    /** An editable file. Native: the host renders it. */
+    codeEditor(props: UiCodeEditorProps): UiNode;
     /** Changes, split or unified. Native: the host renders it. */
     diffView(props: UiDiffViewProps, children?: (UiNode | string | number | null | undefined | false)[]): UiNode;
     /** A folder's file tree. Native: the host renders it. */
@@ -11731,6 +11809,7 @@ declare namespace JSX {
         terminalTabLabel: UiTerminalTabLabelProps;
         browserSurface: UiBrowserSurfaceProps;
         codeView: UiCodeViewProps;
+        codeEditor: UiCodeEditorProps;
         diffView: UiDiffViewProps & { children?: Child };
         fileTree: UiFileTreeProps;
         panelSidebar: UiPanelSidebarProps & { children?: Child };
@@ -11814,6 +11893,7 @@ declare module "@opencode/ui" {
         type TerminalTabLabelProps = UiTerminalTabLabelProps;
         type BrowserSurfaceProps = UiBrowserSurfaceProps;
         type CodeViewProps = UiCodeViewProps;
+        type CodeEditorProps = UiCodeEditorProps;
         type DiffViewProps = UiDiffViewProps;
         type FileTreeProps = UiFileTreeProps;
         type PanelSidebarProps = UiPanelSidebarProps;
@@ -11888,6 +11968,7 @@ declare module "@rune/ui" {
         type TerminalTabLabelProps = UiTerminalTabLabelProps;
         type BrowserSurfaceProps = UiBrowserSurfaceProps;
         type CodeViewProps = UiCodeViewProps;
+        type CodeEditorProps = UiCodeEditorProps;
         type DiffViewProps = UiDiffViewProps;
         type FileTreeProps = UiFileTreeProps;
         type PanelSidebarProps = UiPanelSidebarProps;

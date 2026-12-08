@@ -46,6 +46,13 @@ impl FilesHost for App {
         self.session(sid).map(|s| s.directory.as_str())
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write_workspace_file(&mut self, sid: &str, path: &str, text: &str) -> Result<(), String> {
+        let dir = self.session_physical_directory(sid).ok_or("no workspace directory for this session")?;
+        let root = self.pinned_local_root(&dir).ok_or("the workspace root is not a confined local directory")?;
+        crate::plugin_host::services::workspace::write_text_at(&root, path, text)
+    }
+
     fn session_physical_directory(&self, sid: &str) -> Option<String> {
         let dir = self.session_directory(sid).filter(|d| !d.is_empty()).unwrap_or_else(|| self.draft_dir());
         if dir.is_empty() {

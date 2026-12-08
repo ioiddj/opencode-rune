@@ -803,6 +803,7 @@ OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, 
 | `ui.terminalTabLabel(props: UiTerminalTabLabelProps) => UiNode` | native | [`UiTerminalTabLabelProps`](#uiterminaltablabelprops) | A terminal tab's label: its prompt glyph and title, at most 160 wide. |
 | `ui.browserSurface(props: UiBrowserSurfaceProps) => UiNode` | native | [`UiBrowserSurfaceProps`](#uibrowsersurfaceprops) | A web page. |
 | `ui.codeView(props: UiCodeViewProps) => UiNode` | native | [`UiCodeViewProps`](#uicodeviewprops) | A highlighted file. |
+| `ui.codeEditor(props: UiCodeEditorProps) => UiNode` | native | [`UiCodeEditorProps`](#uicodeeditorprops) | An editable file. |
 | `ui.diffView(props: UiDiffViewProps, children?: UiNode[]) => UiNode` | native | [`UiDiffViewProps`](#uidiffviewprops) | Changes, split or unified. |
 | `ui.fileTree(props: UiFileTreeProps) => UiNode` | native | [`UiFileTreeProps`](#uifiletreeprops) | A folder's file tree. |
 | `ui.panelSidebar(props: UiPanelSidebarProps, children?: UiNode[]) => UiNode` | native | [`UiPanelSidebarProps`](#uipanelsidebarprops) | A resizable sidebar at a panel's start or end, its children stacked in it. |
@@ -826,6 +827,7 @@ Heavy engines stay native in the host. JavaScript plugins compose them as opaque
 | `ui.terminalTabLabel` | The terminal's rename | Double-click and the label's menu rename it in a field over the title | The title it shows |
 | `ui.browserSurface` | Embedded browser engine | The out-of-process browser, GPU texture sharing, the DevTools transport, input forwarding | Address bar, history, element picker notes, commands, MCP tools |
 | `ui.codeView` | Code view with an asynchronous highlighter | Highlighting, the line buffer, the virtualized gutter, selection, find in file | Tab routing, breadcrumb header, line links, viewer choice, MCP tools |
+| `ui.codeEditor` | Code view and the host text editor | Editing, highlighting, undo, find and replace | Which file opens and where a save goes |
 | `ui.diffView` | Diff engine and code view | Hunk layout, intraline diffing, highlighting, virtualized hunks, comment anchors | Source switcher, totals, split and unified toggle, contracts, MCP tools |
 | `ui.fileTree` | Tree model | Tree flattening, file icons, keyboard navigation | Folder loading, filter input, expanded state, open and context menus |
 | `ui.panelSidebar` | Pointer capture | The resize drag and the width it leaves | Whether it shows and what it holds |
@@ -2807,6 +2809,16 @@ Also takes every field of [`UiLayoutProps`](#uilayoutprops).
 | `lineWrap` | `boolean \| undefined` | Wraps long lines. |
 | `showLineNumbers` | `boolean \| undefined` | Shows the gutter. Defaults to true. |
 | `revealLine` | `number \| undefined` | Scrolls to this line, from 1, and highlights it. |
+
+### UiCodeEditorProps
+
+`ui.codeEditor` props. Native: editing, highlighting, find/replace, undo and saving stay in the host.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `doc` | `CodeDocument` | The file, from `Workspace.OpenDocument`. |
 
 ### UiDiffViewProps
 

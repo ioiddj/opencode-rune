@@ -143,6 +143,27 @@ fn view_palette_card(s: &App, p: &Pal) -> El {
     crate::switcher::dialog(s, p, 480.0, 480.0)
 }
 
+fn view_editor_card(s: &App, p: &Pal) -> El {
+    opencode_code_view::editor::CodeEditor::new(
+        "code-editor",
+        |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab("story", "src/main.rs"),
+        |s: &mut App| s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut("story", "src/main.rs", EDITOR_SAMPLE),
+    )
+    .build(s, p)
+}
+
+const EDITOR_SAMPLE: &str = r#"// A first slice of the code editor: type, search, replace.
+use std::collections::HashMap;
+
+fn main() {
+    let mut counts: HashMap<&str, u32> = HashMap::new();
+    for word in "the quick brown fox jumps over the lazy dog".split(' ') {
+        *counts.entry(word).or_default() += 1;
+    }
+    println!("{counts:?}");
+}
+"#;
+
 rune_register::register!(crate::stories::STORY_LIST: Story = [
     Story {
         path: "Files/Pane",
@@ -153,6 +174,16 @@ rune_register::register!(crate::stories::STORY_LIST: Story = [
         knobs: &[],
         keys: FILES_KEYS,
         variants: FILES_VARIANTS,
+    },
+    Story {
+        path: "Files/Code editor",
+        scene: |s| {
+            s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut("story", "src/main.rs", EDITOR_SAMPLE);
+            stage(s, view_editor_card);
+        },
+        knobs: &[],
+        keys: &[],
+        variants: &[],
     },
     Story {
         path: "Files/Quick open (⌘P)",

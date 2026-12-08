@@ -96,6 +96,8 @@ string_enum! {
         BrowserSurface = "browserSurface",
         /// A highlighted file.
         CodeView = "codeView",
+        /// An editable file.
+        CodeEditor = "codeEditor",
         /// Changes, split or unified.
         DiffView = "diffView",
         /// A folder's file tree.
@@ -137,7 +139,7 @@ impl NodeKind {
             Self::Box | Self::Row | Self::Col | Self::Frame | Self::Spacer | Self::Divider | Self::Listbox | Self::Option | Self::SplitPane => NodeCategory::Layout,
             Self::Text | Self::Rich | Self::Icon | Self::Image | Self::Video | Self::Surface | Self::Metric | Self::Shimmer | Self::Keybind | Self::ProgressCircle => NodeCategory::Content,
             Self::Button | Self::IconButton | Self::Switch | Self::Checkbox | Self::Radio | Self::Field | Self::Select | Self::Segmented | Self::Loader | Self::ServerIndicator | Self::Pill | Self::Badge | Self::SettingsRow | Self::SettingsList | Self::FlyoutRow | Self::DialogHeader | Self::Tooltip | Self::DragItem | Self::DropZone => NodeCategory::Control,
-            Self::Code | Self::Markdown | Self::VirtualList | Self::TerminalSurface | Self::TerminalTabLabel | Self::BrowserSurface | Self::CodeView | Self::DiffView | Self::FileTree | Self::PanelSidebar | Self::OpenInButton | Self::OfficePages | Self::OfficeSheet | Self::GenUi | Self::Embed | Self::PerfChart => NodeCategory::Native,
+            Self::Code | Self::Markdown | Self::VirtualList | Self::TerminalSurface | Self::TerminalTabLabel | Self::BrowserSurface | Self::CodeView | Self::CodeEditor | Self::DiffView | Self::FileTree | Self::PanelSidebar | Self::OpenInButton | Self::OfficePages | Self::OfficeSheet | Self::GenUi | Self::Embed | Self::PerfChart => NodeCategory::Native,
         }
     }
 
@@ -190,6 +192,7 @@ impl NodeKind {
             Self::TerminalTabLabel => &UI_TERMINAL_TAB_LABEL_PROPS,
             Self::BrowserSurface => &UI_BROWSER_SURFACE_PROPS,
             Self::CodeView => &UI_CODE_VIEW_PROPS,
+            Self::CodeEditor => &UI_CODE_EDITOR_PROPS,
             Self::DiffView => &UI_DIFF_VIEW_PROPS,
             Self::FileTree => &UI_FILE_TREE_PROPS,
             Self::PanelSidebar => &UI_PANEL_SIDEBAR_PROPS,
@@ -301,6 +304,11 @@ pub static UI_CHECKBOX_PROPS: PropsSpec = PropsSpec::new("UiCheckboxProps", Some
     PropSpec::new("presentation", PropType::Bool, false),
     PropSpec::new("disabled", PropType::Bool, false),
     PropSpec::new("onChange", PropType::Handler, false),
+]);
+
+/// `UiCodeEditorProps`.
+pub static UI_CODE_EDITOR_PROPS: PropsSpec = PropsSpec::new("UiCodeEditorProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("doc", PropType::Handle("CodeDocument"), true),
 ]);
 
 /// `UiCodeProps`.

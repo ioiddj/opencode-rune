@@ -90,6 +90,7 @@ pub(crate) const ORDER: &[&str] = &[
     "Review/Inline diff",
     "Files/Pane",
     "Files/Quick open (⌘P)",
+    "Files/Code editor",
     "Files/Markdown file",
     "Projects/Open project",
     "Projects/Project switcher",

@@ -93,6 +93,8 @@ rune-register = { git = "https://github.com/anomalyco/rune", rev = "ec8729ef2605
 rune-psychoscript = { git = "https://github.com/anomalyco/rune", rev = "ec8729ef2605a4ad771a85b986cc357e63b79d62" }
 base64 = "0.22"
 polling = "3.11"
+# Regex find / replace in the code editor (`opencode-code-view`'s editor).
+regex = "1"
 # Objects keep their keys in the order they arrive, as JavaScript's do: a tool's arguments list as
 # Desktop lists them.
 serde_json = { version = "1", features = ["preserve_order", "raw_value"] }

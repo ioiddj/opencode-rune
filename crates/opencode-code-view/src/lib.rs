@@ -9,6 +9,7 @@
 
 pub mod data;
 pub mod diff;
+pub mod editor;
 pub mod file;
 pub mod find_bar;
 pub mod fold;

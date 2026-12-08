@@ -595,6 +595,42 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
     .ok_or_else(|| "ui.codeView draws only in a render".to_owned())?
 }
 
+/// `ui.codeEditor`: the file as an editable buffer, saved back through the files host.
+/// Layout props are not applied here: the native node layer has no layout-prop helper (only
+/// `border_layout` for borders), and `codeView` is shaped the same, so this node draws the
+/// sizes its view sets rather than inventing a one-off mechanism.
+pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
+    cx::with_app(|app| {
+        let pal = p(a);
+        let sid = handle_field(a, "doc", "sessionId").ok_or("ui.codeEditor needs a document from Workspace.OpenDocument")?;
+        let path = handle_field(a, "doc", "Path").unwrap_or_default();
+        cx::read(Dep::FilesDoc(sid.clone(), path.clone()));
+        let empty = crate::files::SessionFiles::default();
+        let ws = app.kernel.slots.get(&crate::files::FILES).sessions.get(&sid).unwrap_or(&empty);
+        let text = ws.docs.get(&path).map(|d| d.text().to_owned()).unwrap_or_default();
+        let (get_sid, get_path) = (sid.clone(), path.clone());
+        let (mut_sid, mut_path) = (sid.clone(), path.clone());
+        let (save_sid, save_path) = (sid, path);
+        Ok(opencode_code_view::editor::CodeEditor::new(
+            "code-editor",
+            move |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab(&get_sid, &get_path),
+            move |s: &mut App| s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&mut_sid, &mut_path, &text),
+        )
+        .save(move |s: &mut App, text: &str| {
+            opencode_feature_files::FilesHost::write_workspace_file(s, &save_sid, &save_path, text)?;
+            // Keep the engine's document in step, so the viewer shows what was saved.
+            if let Some(ws) = s.kernel.slots.get_mut(&crate::files::FILES).sessions.get_mut(&save_sid)
+                && let Some(doc) = ws.docs.get_mut(&save_path)
+            {
+                doc.set_text(text);
+            }
+            Ok(())
+        })
+        .build(app, &pal))
+    })
+    .ok_or_else(|| "ui.codeEditor draws only in a render".to_owned())?
+}
+
 /// Lands what the file engine read (plus any settled `ui.diffView` highlight chunks).
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let mut changed = crate::files::poll_files(app, tx);

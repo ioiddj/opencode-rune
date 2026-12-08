@@ -1150,6 +1150,9 @@
       { "name": "showLineNumbers", "type": "boolean?", "doc": "Shows the gutter. Defaults to true." },
       { "name": "revealLine", "type": "integer?", "doc": "Scrolls to this line, from 1, and highlights it." }
     ] },
+    { "name": "UiCodeEditorProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.codeEditor` props. Native: editing, highlighting, find/replace, undo and saving stay in the host.", "fields": [
+      { "name": "doc", "type": "CodeDocument", "doc": "The file, from `Workspace.OpenDocument`." }
+    ] },
     { "name": "UiDiffViewProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.diffView` props. Native: hunk layout, intraline diffing, highlighting and comment anchors stay in the host.", "fields": [
       { "name": "diff", "type": "DiffDocument", "doc": "The changes, from `Diff.Open`." },
       { "name": "mode", "type": "DiffMode", "doc": "Split or unified." },
@@ -3096,6 +3099,7 @@
     { "name": "terminalTabLabel", "category": "native", "sig": "(props: UiTerminalTabLabelProps) -> UiNode", "props": "UiTerminalTabLabelProps", "doc": "A terminal tab's label: its prompt glyph and title, at most 160 wide.", "native": { "engine": "The terminal's rename", "native": "Double-click and the label's menu rename it in a field over the title", "js": "The title it shows" } },
     { "name": "browserSurface", "category": "native", "sig": "(props: UiBrowserSurfaceProps) -> UiNode", "props": "UiBrowserSurfaceProps", "doc": "A web page.", "native": { "engine": "Embedded browser engine", "native": "The out-of-process browser, GPU texture sharing, the DevTools transport, input forwarding", "js": "Address bar, history, element picker notes, commands, MCP tools" } },
     { "name": "codeView", "category": "native", "sig": "(props: UiCodeViewProps) -> UiNode", "props": "UiCodeViewProps", "doc": "A highlighted file.", "native": { "engine": "Code view with an asynchronous highlighter", "native": "Highlighting, the line buffer, the virtualized gutter, selection, find in file", "js": "Tab routing, breadcrumb header, line links, viewer choice, MCP tools" } },
+    { "name": "codeEditor", "category": "native", "sig": "(props: UiCodeEditorProps) -> UiNode", "props": "UiCodeEditorProps", "doc": "An editable file.", "native": { "engine": "Code view and the host text editor", "native": "Editing, highlighting, undo, find and replace", "js": "Which file opens and where a save goes" } },
     { "name": "diffView", "category": "native", "sig": "(props: UiDiffViewProps, children: { UiNode }?) -> UiNode", "props": "UiDiffViewProps", "doc": "Changes, split or unified.", "native": { "engine": "Diff engine and code view", "native": "Hunk layout, intraline diffing, highlighting, virtualized hunks, comment anchors", "js": "Source switcher, totals, split and unified toggle, contracts, MCP tools" } },
     { "name": "fileTree", "category": "native", "sig": "(props: UiFileTreeProps) -> UiNode", "props": "UiFileTreeProps", "doc": "A folder's file tree.", "native": { "engine": "Tree model", "native": "Tree flattening, file icons, keyboard navigation", "js": "Folder loading, filter input, expanded state, open and context menus" } },
     { "name": "panelSidebar", "category": "native", "sig": "(props: UiPanelSidebarProps, children: { UiNode }?) -> UiNode", "props": "UiPanelSidebarProps", "doc": "A resizable sidebar at a panel's start or end, its children stacked in it.", "native": { "engine": "Pointer capture", "native": "The resize drag and the width it leaves", "js": "Whether it shows and what it holds" } },

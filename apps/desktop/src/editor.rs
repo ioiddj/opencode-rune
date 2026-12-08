@@ -4,7 +4,6 @@
 //! the file engine's text on first use and kept while the tab is open.
 
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 
 use opencode_code_view::editor::EditorState;
 
@@ -22,18 +21,12 @@ impl EditorPane {
         self.tabs.get(&key(sid, path)).unwrap_or(&self.empty)
     }
 
-    /// `sid`'s buffer for `path`, opened from `text` on first use. An unedited buffer follows
-    /// the file (a reload replaces its text); an edited one keeps what the user typed.
+    /// `sid`'s buffer for `path`, opened from `text` on first use. An open buffer is never
+    /// refreshed from the frame's text: that would clobber what the user typed.
     pub fn tab_mut(&mut self, sid: &str, path: &str, text: &str) -> &mut EditorState {
-        match self.tabs.entry(key(sid, path)) {
-            Entry::Occupied(mut e) => {
-                if e.get().edit.is_pristine() {
-                    e.get_mut().set_text(text);
-                }
-                e.into_mut()
-            }
-            Entry::Vacant(v) => v.insert(EditorState::open(path, text)),
-        }
+        // Insert-only: refreshing an open buffer from the frame's captured text would
+        // clobber what the user typed. Following a reloaded file is a follow-up.
+        self.tabs.entry(key(sid, path)).or_insert_with(|| EditorState::open(path, text))
     }
 }
 

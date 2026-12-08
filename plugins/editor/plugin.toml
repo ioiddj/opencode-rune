@@ -1,0 +1,6 @@
+#:schema ../plugin.schema.json
+id = "editor"
+name = "Editor"
+version = "1.0.0"
+contract = "1.0"
+description = "An Editor tab: a path field over the native code editor for a workspace file, from the + menu's Editor launcher"

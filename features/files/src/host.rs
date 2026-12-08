@@ -285,6 +285,13 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
         let _ = (sid, path, text);
         Err("this host is read-only".into())
     }
+
+    /// `text` for `path` in `sid` just landed from a file read (initial load or an
+    /// external-change reload). A host with an open editor buffer for the path folds
+    /// it into that buffer's external-change handling; the default is a no-op.
+    fn editor_external(&mut self, sid: &str, path: &str, text: &str) {
+        let _ = (sid, path, text);
+    }
     /// Returns `(session_id, file_path)` for every open concrete `file:` tab across all sessions.
     fn all_open_file_tabs(&self) -> Vec<(String, String)> {
         Vec::new()

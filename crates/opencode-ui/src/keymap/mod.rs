@@ -129,6 +129,15 @@ pub enum Bind {
     SettingsSearch,
     PromptModeToggle,
     GroupTabs,
+    EditorSave,
+    EditorFormat,
+    EditorReplace,
+    EditorAddNextOccurrence,
+    EditorCaretAbove,
+    EditorCaretBelow,
+    EditorRenameSymbol,
+    EditorGoToLine,
+    EditorLint,
 }
 
 /// Settings > Shortcuts' groups (Desktop's `CommandSection`).
@@ -323,6 +332,16 @@ fn table() -> Vec<Binding> {
         row(PromptModeToggle, "prompt.mode.toggle", key!("command.prompt.mode.toggle"), Prompt, on("mod+shift+x")),
         // Experimental › Sidebar sections: gather selected side tabs into a new section.
         hidden(GroupTabs, "sidebar.sections.new", key!("rune.sections.new"), Navigation, on("mod+g")),
+        // Editor chords, scoped to the editor surface.
+        scoped(EditorSave, "editor.save", key!("command.editor.save"), General, on("mod+s")),
+        scoped(EditorFormat, "editor.format", key!("command.editor.format"), General, on("shift+alt+f")),
+        scoped(EditorReplace, "editor.replace", key!("command.editor.replace"), General, on("mod+h")),
+        scoped(EditorAddNextOccurrence, "editor.addNextOccurrence", key!("command.editor.addNextOccurrence"), General, on("mod+d")),
+        scoped(EditorCaretAbove, "editor.caretAbove", key!("command.editor.caretAbove"), General, on("mod+alt+up")),
+        scoped(EditorCaretBelow, "editor.caretBelow", key!("command.editor.caretBelow"), General, on("mod+alt+down")),
+        scoped(EditorRenameSymbol, "editor.renameSymbol", key!("command.editor.renameSymbol"), General, on("mod+alt+r")),
+        scoped(EditorGoToLine, "editor.goToLine", key!("command.editor.goToLine"), General, on("ctrl+g")),
+        scoped(EditorLint, "editor.lint", key!("command.editor.lint"), General, on("mod+shift+alt+l")),
     ];
     assert!(rows.iter().enumerate().all(|(i, r)| r.bind as usize == i), "keymap rows follow `Bind`'s order");
     rows

@@ -1,0 +1,12 @@
+{
+  "events": [
+    { "t": 0.3, "type": "tap", "key": "editor-input" },
+    { "t": 0.6, "type": "type", "text": "let total: u32 = counts.values().sum();", "every": 0.03 },
+    { "t": 3.0, "type": "key", "name": "f", "cmd": true },
+    { "t": 3.4, "type": "type", "text": "counts", "every": 0.06 },
+    { "t": 4.2, "type": "key", "name": "Enter" },
+    { "t": 4.6, "type": "key", "name": "Escape" },
+    { "t": 5.0, "type": "key", "name": "d", "cmd": true },
+    { "t": 5.4, "type": "type", "text": "entries", "every": 0.05 }
+  ]
+}

@@ -28,6 +28,30 @@ impl EditorPane {
         // clobber what the user typed. Following a reloaded file is a follow-up.
         self.tabs.entry(key(sid, path)).or_insert_with(|| EditorState::open(path, text))
     }
+
+    /// Folds externally-landed `text` into `sid`'s open buffer for `path` (never opens
+    /// one). Returns whether a tab existed.
+    pub fn external(&mut self, sid: &str, path: &str, text: &str) -> bool {
+        match self.tabs.get_mut(&key(sid, path)) {
+            Some(tab) => {
+                tab.on_external(text);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Marks `sid`'s open buffer for `path` saved with baseline `text`. Returns
+    /// whether a tab existed.
+    pub fn mark_saved(&mut self, sid: &str, path: &str, text: &str) -> bool {
+        match self.tabs.get_mut(&key(sid, path)) {
+            Some(tab) => {
+                tab.mark_saved(text);
+                true
+            }
+            None => false,
+        }
+    }
 }
 
 fn key(sid: &str, path: &str) -> String {

@@ -149,6 +149,8 @@ fn view_editor_card(s: &App, p: &Pal) -> El {
         |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab("story", "src/main.rs"),
         |s: &mut App| s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut("story", "src/main.rs", EDITOR_SAMPLE),
     )
+    .format(|_, text| Ok(text.to_owned()))
+    .lint(|_, _| Ok(vec![]))
     .build(s, p)
 }
 

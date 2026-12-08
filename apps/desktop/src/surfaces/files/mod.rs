@@ -53,6 +53,10 @@ impl FilesHost for App {
         crate::plugin_host::services::workspace::write_text_at(&root, path, text)
     }
 
+    fn editor_external(&mut self, sid: &str, path: &str, text: &str) {
+        self.kernel.slots.get_mut(&crate::editor::EDITOR).external(sid, path, text);
+    }
+
     fn session_physical_directory(&self, sid: &str) -> Option<String> {
         let dir = self.session_directory(sid).filter(|d| !d.is_empty()).unwrap_or_else(|| self.draft_dir());
         if dir.is_empty() {

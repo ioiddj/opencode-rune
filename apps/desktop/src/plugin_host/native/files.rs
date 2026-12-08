@@ -610,7 +610,8 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
         let text = ws.docs.get(&path).map(|d| d.text().to_owned()).unwrap_or_default();
         let (get_sid, get_path) = (sid.clone(), path.clone());
         let (mut_sid, mut_path) = (sid.clone(), path.clone());
-        let (save_sid, save_path) = (sid, path);
+        let (save_sid, save_path) = (sid, path.clone());
+        let (fmt_path, lint_path) = (path.clone(), path);
         Ok(opencode_code_view::editor::CodeEditor::new(
             "code-editor",
             move |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab(&get_sid, &get_path),
@@ -624,8 +625,11 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
             {
                 doc.set_text(text);
             }
+            s.kernel.slots.get_mut(&crate::editor::EDITOR).mark_saved(&save_sid, &save_path, text);
             Ok(())
         })
+        .format(move |_s: &mut App, text: &str| crate::editor_tools::format_text(&fmt_path, text))
+        .lint(move |_s: &mut App, text: &str| crate::editor_tools::lint_text(&lint_path, text))
         .build(app, &pal))
     })
     .ok_or_else(|| "ui.codeEditor draws only in a render".to_owned())?

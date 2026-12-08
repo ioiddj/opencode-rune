@@ -458,6 +458,7 @@ fn land_read(host: &mut dyn FilesHost, landed: content::Landed, tx: &mut Tx) -> 
         }
         _ => None,
     };
+    let mut landed_text: Option<String> = None;
     let link = {
         let pane = host.files_mut();
         let wrap = pane.wrap;
@@ -504,13 +505,18 @@ fn land_read(host: &mut dyn FilesHost, landed: content::Landed, tx: &mut Tx) -> 
         ws.doc_last_used.insert(path.clone(), dseq);
         let doc = ws.docs.entry(path.clone()).or_insert_with(|| wrap.doc(&path, ""));
         match body {
-            content::Body::Text(text) | content::Body::Svg { text, .. } => doc.refresh(text),
+            content::Body::Text(text) | content::Body::Svg { text, .. } => {
+                doc.refresh(text);
+                landed_text = Some(doc.text().to_owned());
+            }
             content::Body::Html(text, document) => {
                 doc.refresh(text);
+                landed_text = Some(doc.text().to_owned());
                 ws.html.insert(path.clone(), document);
             }
             content::Body::Table(text, document) => {
                 doc.refresh(text);
+                landed_text = Some(doc.text().to_owned());
                 ws.tables.insert(path.clone(), document);
             }
             content::Body::Binary(sz) | content::Body::Image { len: sz, .. } => doc.set_binary(sz),
@@ -529,6 +535,9 @@ fn land_read(host: &mut dyn FilesHost, landed: content::Landed, tx: &mut Tx) -> 
         pane.maybe_drop_image_cache();
         link
     };
+    if let Some(text) = &landed_text {
+        host.editor_external(&sid, &path, text);
+    }
     if let Some(link) = link {
         links::finish_file_link(host, &sid, &path, link, tx);
     }

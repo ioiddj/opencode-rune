@@ -152,6 +152,7 @@ pub(crate) use opencode_platform::{askpass, telemetry, wall, wall_ms, web_fetch}
 mod app;
 mod dialogs;
 mod editor;
+mod editor_tools;
 mod exports;
 mod kernel;
 mod plugin_host;

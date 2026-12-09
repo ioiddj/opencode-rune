@@ -247,7 +247,7 @@ module.exports = plugin.defineWindow((ctx) => {
                             fill: open ? "surface-press" : null,
                             onPress: toggle,
                         },
-                        [ui.icon("outline-dots", { size: 16, color: open ? "icon-base" : "icon-weak", rotate: 90 })]
+                        [ui.row({ rotate: 90 }, [ui.icon("outline-dots", { size: 16, color: open ? "icon-base" : "icon-weak" })])]
                     ),
                 ]);
             });

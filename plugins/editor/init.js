@@ -10,8 +10,12 @@ const panel = require("./panel");
 const PANEL = "main";
 
 module.exports = plugin.defineWindow((ctx) => {
+    const Contracts = ctx.GetService("Contracts");
     const env = {
+        I18n: ctx.GetService("I18n"),
         Workspace: ctx.GetService("Workspace"),
+        // The review's changes, for inheriting the file its diff viewer is showing.
+        changes: Contracts.Use("review.changes"),
         // Editor 0 of this plugin: the path field, kept across hot reloads.
         path: ctx.CreateEditor(""),
     };

@@ -22,11 +22,16 @@ impl EditorPane {
     }
 
     /// `sid`'s buffer for `path`, opened from `text` on first use. An open buffer is never
-    /// refreshed from the frame's text: that would clobber what the user typed.
+    /// refreshed from the frame's text while dirty: that would clobber what the user typed.
     pub fn tab_mut(&mut self, sid: &str, path: &str, text: &str) -> &mut EditorState {
-        // Insert-only: refreshing an open buffer from the frame's captured text would
-        // clobber what the user typed. Following a reloaded file is a follow-up.
-        self.tabs.entry(key(sid, path)).or_insert_with(|| EditorState::open(path, text))
+        let tab = self.tabs.entry(key(sid, path)).or_insert_with(|| EditorState::open(path, text));
+        // Seeded before the file engine landed the text (an editor mounted on a just-queued
+        // document): a clean, still-empty buffer adopts the landed text instead of staying
+        // blank. Dirty buffers are untouched here (`on_external` parks conflicts instead).
+        if !text.is_empty() && tab.edit.text.is_empty() && !tab.is_dirty() {
+            tab.on_external(text);
+        }
+        tab
     }
 
     /// Folds externally-landed `text` into `sid`'s open buffer for `path` (never opens

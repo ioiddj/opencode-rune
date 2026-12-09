@@ -27,6 +27,31 @@ function basename(path) {
     return match ? match[1] : path;
 }
 
+// The prev/next file arrows, shaped as the review toolbar's (`review-prev-file`).
+function arrow(env, key, icon, help, go) {
+    const props = {
+        key,
+        w: 36,
+        h: 28,
+        radius: 6,
+        center: true,
+        role: "button",
+        label: help,
+        help,
+        hoverTransition: "instant",
+        disabled: go == null,
+    };
+    if (go) {
+        props.hover = "surface-hover";
+        props.onPress = () => {
+            go();
+        };
+    } else {
+        props.opacity = 0.35;
+    }
+    return ui.row(props, [ui.icon(icon, { size: 16, color: "icon-base" })]);
+}
+
 // The open tabs: the launcher (transient, not draggable) and one per file, named for it or as
 // not found; a gone selection falls back to a file tab.
 panel.tabs = function (env, sid, open) {
@@ -192,8 +217,18 @@ function empty(env, view) {
 
 panel.wide = function (env, view, props) {
     const id = props.instance || panel.OPEN;
-    const path = panel.path(id);
-    const launcher = path === null;
+    const launcher = panel.path(id) === null;
+    let path = panel.path(id);
+    if (launcher) {
+        // The launcher inherits the file the diff viewer is showing in this session, so the
+        // editor beside the tree opens on it instead of the empty placeholder. Live while
+        // the launcher lasts; picking a file (`panel.open`) replaces it with that tab.
+        const changes = env.changes.Get();
+        const active = changes?.active?.(props.sessionId);
+        if (typeof active === "string" && active !== "") {
+            path = active;
+        }
+    }
     const bar = env.Layout.PanelSidebar();
     const opened = bar.opened || launcher;
     const atEnd = bar.side === "end";
@@ -224,6 +259,39 @@ panel.wide = function (env, view, props) {
     }
     if (path) {
         const doc = env.Workspace.OpenDocument(path);
+        // The editor's topbar, as the diff viewer's file header: step arrows over the tree's
+        // file order, then the file's type icon, name and relative path.
+        const tree0 = env.Workspace.OpenTree(props.directory);
+        const orderKey = `${props.directory}:${tree0.Version()}`;
+        if (env._orderCache?.key !== orderKey) {
+            env._orderCache = { key: orderKey, order: tree0.Find("") };
+        }
+        const order = env._orderCache.order;
+        const index = order.indexOf(path);
+        const step = (by) => {
+            if (order.length === 0) {
+                return null;
+            }
+            return () => {
+                const at = index === -1 ? (by > 0 ? -1 : 0) : index;
+                const nx = (((at + by) % order.length) + order.length) % order.length;
+                panel.open(env, props.sessionId, order[nx]);
+            };
+        };
+        if (opened) {
+            main.push(
+            ui.col({ key: "files-editor-head", w: "full" }, [
+                ui.row({ key: "files-editor-bar", h: 40, px: 12, gap: 8, align: "center" }, [
+                    arrow(env, "files-prev-file", "review-arrow-left", `${env.I18n.T("ui.sessionReviewV2.previousFile")} \u2190`, step(-1)),
+                    arrow(env, "files-next-file", "review-arrow-right", `${env.I18n.T("ui.sessionReviewV2.nextFile")} \u2192`, step(1)),
+                    ui.icon(`file:${basename(path)}`, { size: 16, color: "icon-base" }),
+                    ui.text(basename(path), { size: 13, weight: "medium", lineHeight: 16, color: "text-strong", shrink: true, minW: 0 }),
+                    ui.text(path, { size: 13, lineHeight: 20, color: "text-weak", fadeOut: true, shrink: true, minW: 0, grow: 1 }),
+                ]),
+                ui.col({ w: "full", h: 1, fill: "border-base" }, []),
+            ])
+            );
+        }
         main.push(doc.Missing() || doc.Binary() ? ui.codeView({ doc, grow: 1 }) : ui.codeEditor({ key: `editor:${path}`, doc, grow: 1 }));
     } else {
         main.push(empty(env, view));

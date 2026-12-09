@@ -1,6 +1,7 @@
 // The Files tab (browser.tsx, SessionFilePanelV2): the sidebar with the folder's name, Open in,
 // a filter and the workspace tree (or the files the filter finds), its change letters from the
-// review; beside it the open file. With the sidebar shut, a toolbar with the name and Open in;
+// review; beside it the open file. With the sidebar shut, a toolbar with the name, the step
+// arrows and Open in;
 // the Open file launcher keeps the sidebar open and shows what to do in place of a file.
 
 const ui = require("@opencode/ui");
@@ -138,34 +139,27 @@ function title(env, directory) {
     });
 }
 
-// `session-review-v2-sidebar`: its header 48 tall, 54 in past the toggle (gap 10), Open in at its
-// end for a file (not the launcher), the filter, then the tree or what the filter finds. With the
-// sidebar on the end edge the toggle is at the header's end (`data-sidebar-side="end"`: `8px 54px`,
-// and the title, no select, 8 further in).
+// `session-review-v2-sidebar`: its header 48 tall, 46 in past the toggle, Open in at its end for
+// a file (not the launcher), the filter, then the tree or what the filter finds. With the sidebar
+// on the end edge the toggle is at the header's end (`data-sidebar-side="end"`: `8px 46px`).
 function sidebar(env, view, props, tree, path, side) {
     const locale = env.I18n.Locale().id;
     const look = `${locale}:${String(view.dark)}`;
     const atEnd = side === "end";
-    const header = view.Memo("files-sidebar-header-slot", `${props.directory}:${path || ""}:${side}:${look}`, () => {
-        const items = [title(env, props.directory), ui.spacer()];
-        if (path) {
-            items.push(ui.openInButton({ key: "files-open-in", path }));
-        }
-        return ui.col({ w: "full" }, [
-            ui.row(
-                {
-                    key: "files-sidebar-header",
-                    w: "full",
-                    h: 48,
-                    pl: atEnd ? 16 : 54,
-                    pr: atEnd ? 54 : 16,
-                    gap: 8,
-                    align: "center",
-                },
-                items
-            ),
-        ]);
-    });
+    const header = view.Memo("files-sidebar-header-slot", `${props.directory}:${side}:${look}`, () =>
+        ui.row(
+            {
+                key: "files-sidebar-header",
+                w: "full",
+                h: 48,
+                pl: atEnd ? 8 : 46,
+                pr: atEnd ? 46 : 16,
+                gap: 8,
+                align: "center",
+            },
+            [title(env, props.directory)]
+        )
+    );
     const filter = view.Memo("files-filter-slot", `${env.filter.Version()}:${look}`, () =>
         ui.col({ w: "full" }, [
             ui.field({
@@ -249,66 +243,109 @@ panel.wide = function (env, view, props) {
     const bar = env.Layout.PanelSidebar();
     const opened = bar.opened || launcher;
     const atEnd = bar.side === "end";
-    const main = [];
-    // `session-review-v2-toolbar` while the sidebar is shut: the name and Open in, 54 in past the
-    // toggle, which is at its end with the sidebar on the end edge (`8px 54px`).
-    if (!opened) {
-        const look = `${env.I18n.Locale().id}:${String(view.dark)}`;
-        main.push(
-            view.Memo("files-shut-toolbar-slot", `${props.directory}:${path || ""}:${bar.side}:${look}`, () =>
-                ui.col({ w: "full" }, [
-                    ui.row(
-                        {
-                            key: "files-toolbar",
-                            w: "full",
-                            h: 47,
-                            pl: atEnd ? 8 : 54,
-                            pr: atEnd ? 54 : 12,
-                            gap: 8,
-                            align: "center",
-                        },
-                        [title(env, props.directory), ui.spacer(), ui.openInButton({ key: "files-open-in", path })]
-                    ),
-                    ui.col({ w: "full", h: 1, fill: "border-base" }, []),
-                ])
-            )
-        );
-    }
-    if (path) {
-        const doc = env.Workspace.OpenDocument(path);
-        // The editor's topbar, as the diff viewer's file header: step arrows over the tree's
-        // file order, then the file's type icon, name and relative path.
-        const tree0 = env.Workspace.OpenTree(props.directory);
+    const compact = props.width > 0 && props.width < 420;
+    // The tree's file order for the step arrows, over the whole tree as the diff viewer's are.
+    const tree0 = env.Workspace.OpenTree(props.directory);
+    let order = [];
+    let index = -1;
+    if (path != null) {
         const orderKey = `${props.directory}:${tree0.Version()}`;
         const orderKeyFull = `${props.sessionId}:${orderKey}`;
         if (env._orderCache?.key !== orderKeyFull) {
             env._orderCache = { key: orderKeyFull, order: tree0.Find("") };
         }
-        const order = env._orderCache.order;
-        const index = order.indexOf(path);
-        const step = (by) => {
-            if (order.length === 0) {
-                return null;
-            }
-            return () => {
-                const at = index === -1 ? (by > 0 ? -1 : 0) : index;
-                const nx = (((at + by) % order.length) + order.length) % order.length;
-                (env.steppedBySession ??= {})[props.sessionId] = order[nx];
-                env.panel?.Refresh();
-            };
+        order = env._orderCache.order;
+        index = order.indexOf(path);
+    }
+    const step = (by) => {
+        if (order.length === 0) {
+            return null;
+        }
+        return () => {
+            const at = index === -1 ? (by > 0 ? -1 : 0) : index;
+            const nx = (((at + by) % order.length) + order.length) % order.length;
+            (env.steppedBySession ??= {})[props.sessionId] = order[nx];
+            env.panel?.Refresh();
         };
+    };
+    const arrows = () => [
+        arrow(env, "files-prev-file", "review-arrow-left", `${env.I18n.T("ui.sessionReviewV2.previousFile")} \u2190`, step(-1)),
+        arrow(env, "files-next-file", "review-arrow-right", `${env.I18n.T("ui.sessionReviewV2.nextFile")} \u2192`, step(1)),
+    ];
+    const main = [];
+    // `session-review-v2-toolbar` while the sidebar is shut (the shared 48-tall toolbar over its
+    // rule, 46 in past the toggle, at its end on the end edge): the folder's name, the step
+    // arrows, and Open in.
+    if (!opened) {
+        const look = `${env.I18n.Locale().id}:${String(view.dark)}`;
+        main.push(
+            view.Memo(
+                "files-shut-toolbar-slot",
+                `${props.directory}:${path || ""}:${bar.side}:${tree0.Version()}:${index}:${look}`,
+                () =>
+                    ui.col({ key: "files-toolbar", w: "full", h: 48 }, [
+                        ui.row(
+                            {
+                                key: "files-toolbar-row",
+                                w: "full",
+                                grow: 1,
+                                minH: 0,
+                                pl: atEnd ? 8 : 46,
+                                pr: atEnd ? 46 : compact ? 8 : 12,
+                                gap: compact ? 4 : 8,
+                                align: "center",
+                                fill: "bg-base",
+                                clip: true,
+                            },
+                            [
+                                title(env, props.directory),
+                                ui.row({ key: "files-toolbar-arrows", align: "center", shrink: true, minW: 0 }, arrows()),
+                                ui.spacer(),
+                                ui.openInButton({ key: "files-open-in", path }),
+                            ]
+                        ),
+                        ui.divider({ color: "border-base" }),
+                    ])
+            )
+        );
+    }
+    if (path) {
+        const doc = env.Workspace.OpenDocument(path);
+        // The shared 48-tall toolbar over its rule, as the review's (`review-toolbar`): the
+        // start group (step arrows, then the file's type icon, name and weak fades-out path),
+        // Open in right-aligned in its segment. Same 48/h-padding shape as the review
+        // sidebar header, so the arrows share its vertical centre.
         if (opened) {
             main.push(
-            ui.col({ key: "files-editor-head", w: "full" }, [
-                ui.row({ key: "files-editor-bar", h: 40, px: 12, gap: 8, align: "center" }, [
-                    arrow(env, "files-prev-file", "review-arrow-left", `${env.I18n.T("ui.sessionReviewV2.previousFile")} \u2190`, step(-1)),
-                    arrow(env, "files-next-file", "review-arrow-right", `${env.I18n.T("ui.sessionReviewV2.nextFile")} \u2192`, step(1)),
-                    ui.icon(`file:${basename(path)}`, { size: 16, color: "icon-base" }),
-                    ui.text(basename(path), { size: 13, weight: "medium", lineHeight: 16, color: "text-strong", shrink: true, minW: 0 }),
-                    ui.text(path, { size: 13, lineHeight: 20, color: "text-weak", fadeOut: true, shrink: true, minW: 0, grow: 1 }),
-                ]),
-                ui.col({ w: "full", h: 1, fill: "border-base" }, []),
-            ])
+                ui.col({ key: "files-editor-head", w: "full", h: 48 }, [
+                    ui.row(
+                        {
+                            key: "files-editor-bar",
+                            w: "full",
+                            grow: 1,
+                            minH: 0,
+                            pl: 8,
+                            pr: compact ? 8 : 12,
+                            gap: compact ? 4 : 8,
+                            align: "center",
+                            fill: "bg-base",
+                            clip: true,
+                        },
+                        [
+                            ui.row({ key: "files-toolbar-start", gap: compact ? 4 : 8, align: "center", shrink: true, minW: 0 }, [
+                                ui.row({ key: "files-toolbar-arrows", align: "center", shrink: true, minW: 0 }, arrows()),
+                                ui.icon(`file:${basename(path)}`, { size: 16, color: "icon-base" }),
+                                ui.text(basename(path), { size: 13, weight: "medium", lineHeight: 16, color: "text-strong", fadeOut: true, shrink: true, minW: 0 }),
+                                ui.text(path, { size: 13, lineHeight: 20, color: "text-weak", fadeOut: true, shrink: true, minW: 0 }),
+                            ]),
+                            ui.spacer(),
+                            ui.row({ key: "files-toolbar-segments", gap: compact ? 6 : 12, align: "center" }, [
+                                ui.openInButton({ key: "files-open-in", path }),
+                            ]),
+                        ]
+                    ),
+                    ui.divider({ color: "border-base" }),
+                ])
             );
         }
         main.push(doc.Missing() || doc.Binary() ? ui.codeView({ doc, grow: 1 }) : ui.codeEditor({ key: `editor:${path}`, doc, grow: 1 }));

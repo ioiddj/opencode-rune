@@ -104,6 +104,7 @@ pub fn build() -> Kernel<App> {
     b.add_escape_bands(crate::overlays::escape_band::ALL);
     register_core_systems(&mut b);
     b.with_feature(&crate::surfaces::automations::AutomationsFeature);
+    b.with_feature(&crate::surfaces::projects::ProjectsFeature);
     b.with_feature(&crate::surfaces::egg::EggFeature);
     #[cfg(feature = "office")]
     b.with_feature(&crate::surfaces::office::OfficeFeature);
@@ -133,6 +134,7 @@ pub fn build() -> Kernel<App> {
     b.with_feature(&crate::open_in::OpenInFeature);
     b.with_feature(&crate::panels::PanelsFeature);
     b.with_feature(&crate::projects::ProjectsFeature);
+    b.with_feature(&crate::surfaces::progress::ProgressFeature);
     b.with_feature(&crate::restore::RestoreFeature);
     b.with_feature(&crate::review::ReviewFeature);
     b.with_feature(&crate::session_menu::SessionMenuFeature);

@@ -407,21 +407,30 @@ fn actions(s: &App, p: &Pal, home: bool, new: impl Fn() -> El) -> Vec<El> {
             .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
             .on_press(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
     };
-    let mut out = Vec::with_capacity(4);
+    let projects_open = *s.route == Route::Projects && !s.settings_open();
+    let projects = || {
+        action_row(p, "vertical-tabs-projects", &ic::FOLDER, t!("home.projects"), vec![], projects_open)
+            .matched(super::titlebar::NAV_PROJECTS).matched_crop().motion(GLIDE)
+            .on_press(|s: &mut App, tx: &mut Tx| crate::surfaces::projects::toggle(s, tx))
+    };
+    let mut out = Vec::with_capacity(5);
     if s.settings.navigation_prototype() {
         out.push(new());
         out.push(home_row());
         out.push(automations());
+        out.push(projects());
         out.push(settings());
     } else if s.project_navigation() {
         out.push(new());
         out.push(search());
         out.push(automations());
+        out.push(projects());
         out.push(settings());
     } else {
         out.push(home_row());
         out.push(search());
         out.push(automations());
+        out.push(projects());
         out.push(new());
     }
     out

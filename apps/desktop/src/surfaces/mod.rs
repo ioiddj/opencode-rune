@@ -6,6 +6,8 @@ pub mod files;
 pub mod glitch;
 #[cfg(feature = "office")]
 pub mod office;
+pub mod projects;
+pub mod progress;
 pub mod review;
 pub mod terminal;
 pub mod updater;

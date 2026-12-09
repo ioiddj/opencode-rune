@@ -240,6 +240,8 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
             })
             .children(narrow_find)
             .child(timeline)
+            // Progress events (experimental): run cards above the composer when enabled.
+            .child(crate::surfaces::progress::chat_strip(s, p))
             .child(composer_dock_with(s, p, composer_hash))
     });
     if *s.diag.debug {

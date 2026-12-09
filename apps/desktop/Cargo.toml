@@ -55,6 +55,7 @@ opencode-feature-mentions = { path = "../../features/mentions" }
 opencode-feature-narrow = { path = "../../features/narrow" }
 opencode-feature-office = { path = "../../features/office", optional = true }
 opencode-feature-panels = { path = "../../features/panels" }
+opencode-feature-progress-events = { path = "../../features/progress-events" }
 opencode-feature-projects = { path = "../../features/projects" }
 opencode-feature-restore = { path = "../../features/restore" }
 opencode-feature-review = { path = "../../features/review" }

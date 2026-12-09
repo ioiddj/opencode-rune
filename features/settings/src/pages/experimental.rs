@@ -49,6 +49,11 @@ fn pick_organize(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
     s.sync_tab_layout(tx);
 }
 
+fn pick_progress_mount(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
+    let mount = if id == "window-bottom" { "window-bottom" } else { "chat" };
+    change_settings(s, |x| x.progress_mount = Some(mount.to_owned()));
+}
+
 /// Static descriptors shared between the Experimental page and Settings search (`search::index`).
 pub const PREFERENCES: &[PreferenceRow] = &[
     PreferenceRow::switch_host_tx(
@@ -111,6 +116,31 @@ pub const PREFERENCES: &[PreferenceRow] = &[
         |x, on| x.new_code_mode_timeline = Some(on),
     )
     .keywords("new code mode timeline flatten execute scripts tools"),
+    PreferenceRow::switch(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-progress-events", "progress-events-switch"),
+        key!("rune.settings.experimental.row.progressEvents.title"),
+        key!("rune.settings.experimental.row.progressEvents.description"),
+        Settings::progress_events,
+        |x, on| x.progress_events = Some(on),
+    )
+    .keywords("progress events runs percent task file operations ndjson scripts apps"),
+    PreferenceRow::select(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-progress-mount", "progress-mount-select"),
+        key!("rune.settings.experimental.row.progressMount.title"),
+        RowDescription::Static(key!("rune.settings.experimental.row.progressMount.description")),
+        |_| {
+            vec![
+                ("chat".to_owned(), t!("rune.progress.mount.chat").to_owned()),
+                ("window-bottom".to_owned(), t!("rune.progress.mount.windowBottom").to_owned()),
+            ]
+        },
+        ChoiceCurrent::Static(|s| s.progress_mount().to_owned()),
+        ChoiceWrite::Host(pick_progress_mount),
+    )
+    .keywords("progress mount chat window bottom strip")
+    .visible(|s, _| s.progress_events()),
     PreferenceRow::switch(
         PreferencePage::Experimental,
         PreferenceKey::new("settings-timeline-tiles", "timeline-tiles-switch"),

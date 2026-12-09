@@ -3204,6 +3204,7 @@ dependencies = [
  "opencode-feature-office",
  "opencode-feature-open-in",
  "opencode-feature-panels",
+ "opencode-feature-progress-events",
  "opencode-feature-projects",
  "opencode-feature-restore",
  "opencode-feature-review",
@@ -3535,6 +3536,19 @@ dependencies = [
  "rune-kit",
  "rune-knobs",
  "rune-theme-opencode",
+ "serde_json",
+]
+
+[[package]]
+name = "opencode-feature-progress-events"
+version = "0.0.1"
+dependencies = [
+ "opencode-i18n",
+ "opencode-ui",
+ "rune",
+ "rune-kit",
+ "rune-theme-opencode",
+ "serde",
  "serde_json",
 ]
 

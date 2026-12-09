@@ -22,6 +22,7 @@ members = [
     "features/office",
     "features/open-in",
     "features/panels",
+    "features/progress-events",
     "features/projects",
     "features/restore",
     "features/review",

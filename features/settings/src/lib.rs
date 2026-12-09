@@ -110,6 +110,10 @@ pub struct Settings {
     pub tab_groups: Option<bool>,
     /// Experimental › Sidebar sections (`rune.settings`): opt-in.
     pub sidebar_sections: Option<bool>,
+    /// Experimental › Progress events (`rune.progressEvents`): opt-in, off by default.
+    pub progress_events: Option<bool>,
+    /// Experimental › Progress mount (`rune.progressMount`): "chat" (default) or "window-bottom".
+    pub progress_mount: Option<String>,
     /// Appearance › Smooth timeline motion (`smoothTimelineV2`, default true). Read [`Settings::smooth_timeline`].
     pub smooth_timeline: Option<bool>,
     /// High-readability timeline (`readability`, default false): calibrated contrast, prose measure, and tuned typography.
@@ -235,6 +239,8 @@ impl Default for Settings {
             question_composer: None,
             tab_groups: None,
             sidebar_sections: None,
+            progress_events: None,
+            progress_mount: None,
             smooth_timeline: None,
             readability: None,
             styled_menus: None,
@@ -297,6 +303,8 @@ impl Settings {
             if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
         if let Some(on) = self.question_composer { m.insert("questionComposer".into(), json!(on)); }
             if let Some(on) = self.sidebar_sections { m.insert("sidebarSections".into(), json!(on)); }
+            if let Some(on) = self.progress_events { m.insert("progressEvents".into(), json!(on)); }
+            if let Some(mount) = &self.progress_mount { m.insert("progressMount".into(), json!(mount)); }
             if let Some(on) = self.smooth_timeline { m.insert("smoothTimelineV2".into(), json!(on)); }
             if let Some(on) = self.readability { m.insert("readability".into(), json!(on)); }
             if let Some(on) = self.styled_menus { m.insert("styledMenus".into(), json!(on)); }
@@ -310,6 +318,20 @@ impl Settings {
     /// Experimental › Sidebar sections: off unless turned on.
     pub fn sidebar_sections(&self) -> bool {
         self.sidebar_sections.unwrap_or(false)
+    }
+
+    /// Experimental › Progress events: off unless turned on.
+    pub fn progress_events(&self) -> bool {
+        self.progress_events.unwrap_or(false)
+    }
+
+    /// Experimental › Progress mount: "chat" unless set to "window-bottom" (unknown stored
+    /// values read back as the chat default rather than matching no option).
+    pub fn progress_mount(&self) -> &'static str {
+        match self.progress_mount.as_deref() {
+            Some("window-bottom") => "window-bottom",
+            _ => "chat",
+        }
     }
 
     /// Experimental › Tab groups (`general.tabGroups`, #64407): opt-in (`false` by default) in
@@ -403,6 +425,8 @@ impl Settings {
             question_composer: v["questionComposer"].as_bool(),
             tab_groups: v["tabGroups"].as_bool(),
             sidebar_sections: v["sidebarSections"].as_bool(),
+            progress_events: v["progressEvents"].as_bool(),
+            progress_mount: v["progressMount"].as_str().map(str::to_owned),
             smooth_timeline: v["smoothTimelineV2"].as_bool(),
             readability: v["readability"].as_bool(),
             styled_menus: v["styledMenus"].as_bool(),

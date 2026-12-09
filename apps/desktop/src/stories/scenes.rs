@@ -233,4 +233,64 @@ rune_register::register!(SCENE_LIST: Scene = [
             s.fixture_run.playback.push_back((e["t"].as_f64().unwrap_or(0.0), e["type"].as_str().unwrap_or("").into(), e["data"].clone()));
         }
     }),
+    // Drawer chrome comparison (editor vs review, sidebar open and shut): the Editor tab on a
+    // file beside the tree, in the shared 48pt toolbar geometry.
+    ("editor-drawer", |s| {
+        open_scene(s);
+        s.finish_stream();
+        *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
+        let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+        // The launcher inherits the review's active file, so open Review first.
+        s.show_side_tab(&sid, &crate::panels::tabs::panel_key("review", "changes"), None);
+        s.ensure_session_review(&sid);
+        s.show_side_tab(&sid, &crate::panels::tabs::panel_key("editor", "main"), None);
+    }),
+    ("editor-drawer-shut", |s| {
+        open_scene(s);
+        s.finish_stream();
+        *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
+        let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+        s.show_side_tab(&sid, &crate::panels::tabs::panel_key("review", "changes"), None);
+        s.ensure_session_review(&sid);
+        s.show_side_tab(&sid, &crate::panels::tabs::panel_key("editor", "main"), None);
+        s.workspace_panes.panel_sidebar.opened = false;
+    }),
+    ("review-drawer-shut", |s| {
+        open_scene(s);
+        s.finish_stream();
+        *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
+        let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+        s.show_side_tab(&sid, &crate::panels::tabs::panel_key("review", "changes"), None);
+        s.ensure_session_review(&sid);
+        s.workspace_panes.panel_sidebar.opened = false;
+    }),
+    // Progress events (experimental): seeded run cards at each mount.
+    ("progress-chat", |s| {
+        open_scene(s);
+        s.finish_stream();
+        s.settings.progress_events = Some(true);
+        let path = std::env::temp_dir().join("opencode-rune-progress-scene.jsonl");
+        let _ = std::fs::write(
+            &path,
+            concat!(
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"build-42\",\"title\":\"Build app\"}\n",
+                "{\"v\":1,\"type\":\"progress\",\"run\":\"build-42\",\"percent\":42,\"task\":\"Compiling crates\",\"detail\":\"3 of 7 crates\"}\n",
+                "{\"v\":1,\"type\":\"file.op\",\"run\":\"build-42\",\"op\":\"copy\",\"src\":\"target/app\",\"dst\":\"dist/app\",\"percent\":50}\n",
+                "{\"v\":1,\"type\":\"log\",\"run\":\"build-42\",\"level\":\"warn\",\"message\":\"slow linker\"}\n",
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"tests-7\",\"title\":\"Tests\"}\n",
+                "{\"v\":1,\"type\":\"run.completed\",\"run\":\"tests-7\",\"status\":\"ok\",\"summary\":\"214 passed\"}\n",
+            ),
+        );
+        let now = *s.now_ms;
+        s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::Chat, now);
+    }),
+    ("progress-window", |s| {
+        open_scene(s);
+        s.finish_stream();
+        s.settings.progress_events = Some(true);
+        let path = std::env::temp_dir().join("opencode-rune-progress-scene.jsonl");
+        let now = *s.now_ms;
+        s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::WindowBottom, now);
+    }),
+
 ]);

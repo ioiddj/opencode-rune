@@ -515,7 +515,7 @@ fn shown_in_window(app: &App, i: usize, id: &str, record: &Record) -> bool {
         return true;
     }
     match rune::Tracked::untracked(&app.route) {
-        crate::Route::Home | crate::Route::Automations => slots.iter().any(|e| slot_at(e) == Some("home.main")),
+        crate::Route::Home | crate::Route::Automations | crate::Route::Projects => slots.iter().any(|e| slot_at(e) == Some("home.main")),
         crate::Route::Draft(_) => slots.iter().any(|e| slot_at(e) == Some("new-session.composer.after")),
         crate::Route::Session { id: session, .. } => {
             // `code_block_actions` buttons render statically from recorded contributions

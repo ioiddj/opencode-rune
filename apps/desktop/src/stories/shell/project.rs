@@ -105,6 +105,7 @@ fn story_view(s: &App, p: &Pal) -> El {
         Route::Session { id, .. } => view::session_page(s, p, id),
         Route::Home => view::home(s, p, [panel_w, 0.0], [0.0, 0.0]),
         Route::Automations => crate::automations::view::page(s, p, [panel_w, 0.0]),
+        Route::Projects => crate::surfaces::projects::view::page(s, p, [panel_w, 0.0]),
     };
     row()
         .key("story-open-project")

@@ -324,7 +324,7 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
         s.kernel.slots.get(&crate::panels::SIDE).laid_w.set(measured_w);
     }
     let win_w = if s.side_mounted() { measured_w } else { 0.0 };
-    let need_panel_sz = (!s.settings_open() && matches!(*s.route, Route::Draft(_) | Route::Home | Route::Automations)) || s.composer_ext.attach.drop.present();
+    let need_panel_sz = (!s.settings_open() && matches!(*s.route, Route::Draft(_) | Route::Home | Route::Automations | Route::Projects)) || s.composer_ext.attach.drop.present();
     let panel_sz = if need_panel_sz {
         cx.layout_size("panel").map_or((0.0, 0.0), |[w, h]| (w, h))
     } else {
@@ -429,6 +429,7 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
                 cx.layout_size("window-main").or_else(|| cx.layout_size("zoom")).unwrap_or([0.0, 0.0]),
             ),
             Route::Automations => automations_region(s, p, [panel_sz.0, panel_sz.1]),
+            Route::Projects => projects_region(s, p, [panel_sz.0, panel_sz.1]),
             Route::Session { id, .. } => session_page(s, p, id),
             Route::Draft(_) => draft_region(s, p, panel_sz.0),
         } })
@@ -569,6 +570,9 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
         .fill(p.bg_deep)
         .child(body)
         .children(bottom.elements)
+        // Progress events (experimental): run cards at the window-bottom mount when enabled.
+        // Empty (zero height) while off, so `window-main`'s path never moves for it.
+        .child(crate::surfaces::progress::window_bottom_strip(s, p))
         .children(touch_bar)
         .pb(foot_clear);
     // The web app's `#root` is `p-px` (`packages/app/index.html`; Desktop's renderer isn't): the
@@ -714,6 +718,30 @@ fn automations_region(s: &App, p: &Pal, panel_sz: [f32; 2]) -> El {
             .map(|k| session_view::scroller::gutter(k) > 0.0),
     );
     rune::region_with("automations-panel", inputs, || crate::automations::view::page(s, p, panel_sz))
+}
+
+/// Top-level `Route::Projects` cached region.
+fn projects_region(s: &App, p: &Pal, panel_sz: [f32; 2]) -> El {
+    let inputs = (
+        (p.theme, p.generation, p.dark, p.readable, opencode_ui::readability::stamp()),
+        opencode_i18n::locale().id(),
+        chrome(),
+        [panel_sz[0].to_bits(), panel_sz[1].to_bits()],
+        (session_view::scroller::device_scale().to_bits(), session_view::style::hover_none(), session_view::style::touch_controls()),
+        crate::keymap::overrides::version(),
+        (
+            crate::servers::version(),
+            crate::servers::runtime::version(),
+            crate::servers::health::version(),
+            crate::servers::runtime::sidecar_stamp(),
+            crate::projects::home::store_version(),
+            rune::Tracked::version(&s.projects),
+            s.sessions.len(),
+        ),
+        ["projects-scroll", "projects-list-scroll", "projects-detail-scroll"]
+            .map(|k| session_view::scroller::gutter(k) > 0.0),
+    );
+    rune::region_with("projects-panel", inputs, || crate::surfaces::projects::view::page(s, p, panel_sz))
 }
 
 /// Inline `Route::Settings` and popped-out Settings window cached region.

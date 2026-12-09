@@ -365,7 +365,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                 Some(nav_key(server, target))
             }
             Route::Draft(id) => Some(format!("draft:{id}")),
-            Route::Home | Route::Automations => None,
+            Route::Home | Route::Automations | Route::Projects => None,
         }
     };
 

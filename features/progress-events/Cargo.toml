@@ -1,0 +1,19 @@
+[package]
+name = "opencode-feature-progress-events"
+version = "0.0.1"
+description = "Progress events contract: tails an NDJSON event file from any process and renders run cards at configurable mount points (experimental, opt-in)"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opencode-i18n = { path = "../../crates/opencode-i18n" }
+opencode-ui = { path = "../../crates/opencode-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+rune-theme-opencode.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -111,7 +111,6 @@ module.exports = plugin.defineWindow((ctx) => {
         title: I18n.T("tab.title"),
         description: I18n.T("mobile.title"),
         icon: "status",
-        launcher: false,
         first: true,
         fallback: true,
         mobile: { title: I18n.T("mobile.title"), order: 40, kind: "menu", icon: "status" },

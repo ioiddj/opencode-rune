@@ -379,10 +379,11 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact, dir
         ])
     );
     const wsTree = typeof directory === "string" && directory !== "" && env.Workspace != null ? env.Workspace.OpenTree(directory) : null;
-    const listVer = query === "" ? `${treeVer}:${wsTree != null ? wsTree.Version() : ""}` : doc.Version();
+    const wsVer = wsTree != null ? wsTree.Version() : "";
+    const listVer = query === "" ? `${treeVer}:${wsVer}` : `${doc.Version()}:${wsVer}`;
     const list = view.Memo(
         "review-tree-slot",
-        `${sid}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}`,
+        `${sid}:${directory || ""}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}`,
         () => {
             // `session-review-v2-sidebar-viewport` (`padding: 4px 8px 12px`) + `px-2 py-2 text-12-regular text-text-weak`
             // (`panel.tsx:448-462`; `.text-12-regular` resolves via `utilities.css:21-28` + `theme.css:8,16` to `--font-size-small: 13px`, `--line-height-large: 150%` = `19.5px`).

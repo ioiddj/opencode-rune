@@ -525,13 +525,15 @@ pub fn close(s: &mut App, r: &PinRef, tx: &mut Tx) {
     }
 }
 
-pub fn new_group(s: &mut App, r: PinRef) {
+pub fn new_group(s: &mut App, r: PinRef) -> Option<String> {
     let id = crate::windows::store::new_id();
+    let created = id.clone();
     update(s, |d| {
         let name = d.next_name();
         let color = d.next_color();
         d.create_group(r, id, name, color)
     });
+    Some(created)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -616,13 +618,29 @@ pub fn menu_lines(s: &App, server: &ServerKey, session_id: &str) -> Vec<Line> {
     ]
 }
 
-pub fn run_menu(s: &mut App, server: &ServerKey, session_id: &str, id: &str) -> bool {
+pub fn run_menu(s: &mut App, server: &ServerKey, session_id: &str, id: &str, tx: &mut Tx, anchor: Option<rune::PopupAnchor>) -> bool {
     let Some(rest) = id.strip_prefix("pin:") else { return false };
     let r = PinRef::new(server.clone(), session_id);
     match rest {
         "pin" => update(s, |d| d.pin(r)),
         "unpin" => update(s, |d| d.unpin(&r)),
-        "group-new" => new_group(s, r),
+        "group-new" => {
+            if let Some(id) = new_group(s, r) {
+                // Prompt for the name right away in the group editor (preseeded auto name).
+                // Without a press anchor (session-row menus), anchor to the new group's
+                // header trigger key once it mounts next frame.
+                match anchor {
+                    Some(at) => crate::shell::view::sidebar::pinned_area::open_group_menu(s, &id, at, rune::Align::End, tx),
+                    None => {
+                        let at = rune::PopupAnchor::Key(format!("pin-group-menu-{id}"));
+                        let gid = id.clone();
+                        s.later(Box::new(move |s: &mut App, tx: &mut Tx| {
+                            crate::shell::view::sidebar::pinned_area::open_group_menu(s, &gid, at, rune::Align::End, tx);
+                        }));
+                    }
+                }
+            }
+        }
         "group-out" => update(s, |d| d.remove_from_group(&r)),
         _ => match rest.strip_prefix("group-in:") {
             Some(gid) => {

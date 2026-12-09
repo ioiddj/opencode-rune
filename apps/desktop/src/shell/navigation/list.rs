@@ -11,7 +11,13 @@ use opencode_i18n::{plural, t};
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::Pal;
 use opencode_ui::popup::{self, Item, Menu};
-use rune::{Color, El, Key, KeyEvent, Mods, TextStyle, Tx, col, el, icon, row, spacer, text};
+use rune::{
+    Color, Cursor, Drag, El, Key, KeyEvent, Mods, Phase, TextStyle, Tx, col, el, icon, row, spacer,
+    text,
+};
+use rune_kit::headless::split_drag::{
+    self, DragDirection, SplitDragConfig, SplitDragEffect, SplitDragEvent,
+};
 use rune_theme_opencode::icons as ic;
 
 use super::groups;
@@ -25,6 +31,10 @@ use crate::{App, Route};
 
 pub const SCROLL_KEY: &str = "nav-sessions-scroll";
 const SHELF_SCROLL_KEY: &str = "nav-running-shelf-scroll";
+
+/// Running-shelf height bounds for its top-edge drag (`resize-handle-machine.ts`).
+const SHELF_MIN: f32 = 40.0;
+const SHELF_MAX: f32 = 640.0;
 
 const SECTION_HEAD: TextStyle = TextStyle::new(12.0, 500.0).lh(16.0);
 const COMPACT_EST: f32 = 30.0;
@@ -136,6 +146,16 @@ fn focus_stops(view: &ListView, running_at_bottom: bool) -> Vec<FocusStop> {
                 elem_key: r.element_key(),
                 is_row: true,
             });
+            if let super::view_model::Row::Session(sr) = r {
+                for more in &sr.more {
+                    out.push(FocusStop {
+                        scroll_key: SCROLL_KEY,
+                        vkey: r.vkey().to_owned(),
+                        elem_key: format!("nav-sub-more-{}-{}", more.parent_id, more.depth),
+                        is_row: false,
+                    });
+                }
+            }
         }
         if sec.more > 0 {
             out.push(FocusStop {
@@ -149,8 +169,14 @@ fn focus_stops(view: &ListView, running_at_bottom: bool) -> Vec<FocusStop> {
     if running_at_bottom
         && let Some(sec) = view.sections.iter().find(|s| s.kind == SectionKind::Working)
     {
+        // Running rows also live in their group above (`view_model::project`): one keyboard
+        // stop per session, at its first (group) occurrence, not a duplicate shelf stop.
+        let seen: std::collections::HashSet<String> = out.iter().map(|st| st.elem_key.clone()).collect();
         for r in &sec.rows {
             let ek = r.element_key();
+            if seen.contains(&ek) {
+                continue;
+            }
             out.push(FocusStop {
                 scroll_key: SHELF_SCROLL_KEY,
                 vkey: ek.clone(),
@@ -404,7 +430,14 @@ pub fn view(s: &App, p: &Pal) -> El {
         let sec = &list_view.sections[idx];
         let label = plural!("navigation.running", sec.total);
         let rows = render_section_rows(s, p, sec, layout.as_ref(), &input.servers, &settings.row_actions);
-        col()
+        let nav = super::state(s);
+        let resizing = matches!(nav.shelf_resize, super::ShelfResize::Active(_));
+        let height = if resizing {
+            nav.shelf_drag.get().current_value().or(nav.shelf_height)
+        } else {
+            nav.shelf_height
+        };
+        let mut shelf = col()
             .key("nav-running-shelf")
             .w_full()
             .shrink()
@@ -412,6 +445,14 @@ pub fn view(s: &App, p: &Pal) -> El {
             .pt(6.0)
             .border_sides([0.5, 0.0, 0.0, 0.0], p.border_muted)
             .gap(4.0)
+            .on_layout_tx(|s: &mut App, r: [f32; 4], tx: &mut Tx| {
+                let cell = &super::state(s).shelf_measured;
+                if (cell.get() - r[3]).abs() > 0.5 {
+                    cell.set(r[3]);
+                } else {
+                    tx.live_only();
+                }
+            })
             .child(
                 row()
                     .w_full()
@@ -425,6 +466,23 @@ pub fn view(s: &App, p: &Pal) -> El {
                 col().w_full().shrink().min_h(0.0),
                 rows,
             ))
+            // The full 8pt top edge is the resize handle (`resize-handle.css:68` row-resize),
+            // pinned over the shelf's border so it tracks the divider while dragging.
+            .child(
+                el().key("nav-running-resize")
+                    .pin(Some(0.0), Some(0.0), Some(0.0), None)
+                    .h(8.0)
+                    .cursor(Cursor::ResizeRow)
+                    .on_drag(on_shelf_resize_drag),
+            );
+        if let Some(h) = height {
+            shelf = shelf.h(h);
+        }
+        if resizing && let Some(h) = height {
+            nav.shelf_live.snap(h);
+            shelf = shelf.live_height(&nav.shelf_live);
+        }
+        shelf
     });
 
     let panes = col()
@@ -449,6 +507,73 @@ pub fn view(s: &App, p: &Pal) -> El {
         .child(actions)
         .child(bar)
         .child(panes)
+}
+
+/// The Running shelf's top-edge drag, mirroring `features/panels`' bottom-dock handle:
+/// `Down`/`Up` write the tracked [`super::ShelfResize`] phase (and commit the height on
+/// release); `Move` only snaps the `Live` height bound in `view`, so no view rebuilds per px.
+fn on_shelf_resize_drag(s: &mut App, d: &mut Drag, tx: &mut Tx) {
+    let (stored, prev, initial) = {
+        let nav = super::state(s);
+        let stored = nav.shelf_height;
+        let prev = nav.shelf_drag.get();
+        let initial = stored.unwrap_or_else(|| nav.shelf_measured.get());
+        (stored, prev, initial)
+    };
+    if initial <= 0.0 {
+        return tx.live_only();
+    }
+    // Dragging the top edge up (negative `dy`) grows the shelf: reversed axis, as the
+    // bottom dock's handle (`panels/src/dock.rs`).
+    let cfg = SplitDragConfig::points()
+        .direction(DragDirection::Reversed)
+        .epsilon(0.0)
+        .ignore_multi_click(true);
+    let event = match d.phase {
+        Phase::Down => SplitDragEvent::press_clicks(0.0, initial, SHELF_MIN, SHELF_MAX, d.clicks),
+        Phase::Move => SplitDragEvent::Moved { position: d.dy },
+        Phase::Up if d.cancelled() => SplitDragEvent::Cancel,
+        Phase::Up => SplitDragEvent::Release,
+    };
+    let mut next = prev;
+    let effects = split_drag::step(&mut next, event, &cfg);
+    super::state(s).shelf_drag.set(next);
+    match d.phase {
+        Phase::Down => {
+            if matches!(super::state(s).shelf_resize, super::ShelfResize::Active(_)) || !next.is_active() {
+                return tx.live_only();
+            }
+            super::state_mut(s).shelf_resize = super::ShelfResize::Active(initial);
+            super::state(s).shelf_live.snap(next.current_value().unwrap_or(initial));
+            tx.instant();
+        }
+        Phase::Move => {
+            if !matches!(super::state(s).shelf_resize, super::ShelfResize::Active(_)) {
+                return tx.live_only();
+            }
+            let Some(h) = effects.live().or_else(|| next.current_value()) else {
+                return tx.live_only();
+            };
+            super::state(s).shelf_live.snap(h);
+            tx.live_only();
+        }
+        Phase::Up => {
+            let was_active = matches!(super::state(s).shelf_resize, super::ShelfResize::Active(_));
+            let committed = match effects.effect {
+                Some(SplitDragEffect::Commit { value, .. }) if was_active => Some(value),
+                // Cancel (or a press that never dragged) restores the pre-drag height.
+                _ => stored,
+            };
+            if !was_active && committed.map(f32::to_bits) == stored.map(f32::to_bits) {
+                return tx.live_only();
+            }
+            let mut nav = super::state_mut(s);
+            nav.shelf_height = committed;
+            nav.shelf_resize = super::ShelfResize::Idle;
+            nav.shelf_live.snap(committed.unwrap_or(nav.shelf_measured.get()));
+            tx.instant();
+        }
+    }
 }
 
 fn action_btn(p: &Pal, key: &'static str, glyph: &'static rune::Icon, label: &'static str, pressed: bool) -> El {

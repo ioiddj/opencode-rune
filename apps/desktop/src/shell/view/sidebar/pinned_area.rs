@@ -478,6 +478,7 @@ fn open_pin_menu(s: &mut App, r: &PinRef, press: rune::PointerPress, tx: &mut Tx
     let menu = crate::session_menu::menu(&lines);
     s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = Some(target.clone());
     tx.instant();
+    let anchor = press.clone();
     popup::open(s, menu, press, tx, move |s: &mut App, picked, tx| {
         s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = None;
         tx.instant();
@@ -487,14 +488,14 @@ fn open_pin_menu(s: &mut App, r: &PinRef, press: rune::PointerPress, tx: &mut Tx
             Some(action @ ("regenerate-title" | "export" | "read" | "unread")) => crate::session_menu::run(s, &target, action, tx),
             Some(action) if action.starts_with("copy:") => crate::session_menu::run(s, &target, action, tx),
             Some(menu_id) => {
-                pins::run_menu(s, &server, &id, menu_id);
+                pins::run_menu(s, &server, &id, menu_id, tx, Some(rune::PopupAnchor::from(anchor.clone())));
             }
             None => {}
         }
     });
 }
 
-fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: rune::Align, tx: &mut Tx) {
+pub(crate) fn open_group_menu(s: &mut App, group_id: &str, at: rune::PopupAnchor, align: rune::Align, tx: &mut Tx) {
     let Some(g) = pins::state(s).doc.groups().find(|g| g.id == group_id).cloned() else { return };
     // `GroupEditor` (`pinned-area.tsx:449-489`): the group's name in a bare field, its square
     // before it, then its colours as a radio list, then Ungroup and Unpin, 192 wide (`w-48`).

@@ -20,6 +20,7 @@ use std::collections::{HashMap, HashSet};
 
 use opencode_feature_settings::row_layout::RowLayout;
 use opencode_kernel::{EscapeLayer, Feature, KernelBuilder, OverlayRegistration, Slot};
+use rune_kit::headless::split_drag::SplitDragState;
 
 use crate::App;
 
@@ -79,16 +80,58 @@ pub(crate) enum DeferredFocus {
     Row(String),
 }
 
-#[derive(Default)]
+/// Coarse tracked phase of the Running shelf's top-edge resize drag, paired with the
+/// untracked `Cell<SplitDragState>` in [`NavState`] (`resize-handle-machine.ts`, as in
+/// `view::sidebar::Resize`): `Active` carries the shelf height at press.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum ShelfResize {
+    #[default]
+    Idle,
+    Active(f32),
+}
+
 pub struct NavState {
     pub groups: groups::Store,
     pub collapsed: HashSet<String>,
     pub expanded: HashMap<String, usize>,
+    /// Parents expanded past `SUBAGENT_LIMIT` in place, keyed by parent `NavSession::key`
+    /// (mirrors `collapsed`: membership toggle, never pruned).
+    pub subagent_expanded: HashSet<String>,
+    /// Committed Running-shelf height (`None` until dragged: the shelf sizes to its rows).
+    pub shelf_height: Option<f32>,
+    pub shelf_resize: ShelfResize,
+    /// Untracked drag machine; `current_value` drives the shelf height mid-drag.
+    pub(crate) shelf_drag: std::cell::Cell<SplitDragState>,
+    /// Live shelf height bound via `El::live_height` only while `shelf_resize` is `Active`.
+    pub(crate) shelf_live: rune::Live<f32>,
+    /// Last laid-out shelf height, seeding the first drag from the auto size.
+    pub(crate) shelf_measured: std::cell::Cell<f32>,
     pub layout_editor: Option<RowLayout>,
     pub last_auto_archive: f64,
     pub(crate) session_cache: std::cell::RefCell<source::SessionCache>,
     pub(crate) deferred_focus: std::cell::RefCell<DeferredFocus>,
     view_cache: std::cell::RefCell<Option<NavCached>>,
+}
+
+impl Default for NavState {
+    fn default() -> Self {
+        Self {
+            groups: Default::default(),
+            collapsed: Default::default(),
+            expanded: Default::default(),
+            subagent_expanded: Default::default(),
+            shelf_height: None,
+            shelf_resize: ShelfResize::default(),
+            shelf_drag: Default::default(),
+            shelf_live: rune::Live::new(0.0),
+            shelf_measured: Default::default(),
+            layout_editor: None,
+            last_auto_archive: 0.0,
+            session_cache: Default::default(),
+            deferred_focus: Default::default(),
+            view_cache: Default::default(),
+        }
+    }
 }
 
 pub(crate) fn state(s: &App) -> &NavState {
@@ -106,6 +149,7 @@ fn focus_in_panes(tx: &rune::Tx) -> bool {
             || f.starts_with("nav-draft-")
             || f.starts_with("nav-sec-hdr-")
             || f.starts_with("nav-more-")
+            || f.starts_with("nav-sub-more-")
     })
 }
 

@@ -97,7 +97,7 @@ fn grouping_menu(s: &App) -> Menu {
 fn pick_grouping(s: &mut App, picked: Option<&str>, tx: &mut Tx) {
     tx.instant();
     match picked {
-        Some("new") => tg::create(s, None),
+        Some("new") => tg::create(s, None, tx),
         Some(id) => {
             if let Some(m) = id.strip_prefix("mode:").map(|m| Mode::parse(Some(m))) {
                 tg::set_mode(s, m);
@@ -218,6 +218,7 @@ fn header(s: &App, p: &Pal, g: &Group) -> El {
             .key("tab-group-name")
             .label(t!("tabs.groups.name.placeholder"))
             .single_line()
+            .select_all_on_focus(true)
             .grow(1.0)
             .shrink()
             .min_w(0.0)

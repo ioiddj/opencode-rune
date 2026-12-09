@@ -220,14 +220,13 @@ fn consolidated_groups(s: &App) -> (Vec<ViewGroup<&SessionInfo>>, bool) {
         let c = slot.as_ref().expect("populated above");
         let end = c.limit.min(c.all.len());
         let mut visible: Vec<&SessionInfo> = c.all[..end].iter().map(|&i| &sessions[i]).collect();
-        // Status grouping includes older sessions that need attention or are running (the old Inbox).
-        if view.group_by == GroupBy::Status {
-            let shown: HashSet<&str> = visible.iter().map(|i| i.id.as_str()).collect();
-            for &idx in &c.all[end..] {
-                let ses = &sessions[idx];
-                if !shown.contains(ses.id.as_str()) && matches!(recent_status(s, here, &ses.id), RecentStatus::Attention | RecentStatus::Working) {
-                    visible.push(ses);
-                }
+        // Any grouping includes older sessions that need attention or are running (the old
+        // Inbox), so a running session is also a member of its group, not only Status.
+        let shown: HashSet<&str> = visible.iter().map(|i| i.id.as_str()).collect();
+        for &idx in &c.all[end..] {
+            let ses = &sessions[idx];
+            if !shown.contains(ses.id.as_str()) && matches!(recent_status(s, here, &ses.id), RecentStatus::Attention | RecentStatus::Working) {
+                visible.push(ses);
             }
         }
         (visible, c.more)
@@ -656,11 +655,12 @@ fn open_menu(
     tx.instant();
     let pin = key(server.as_str(), id);
     let (srv, sid) = (server.clone(), id.to_owned());
+    let anchor = press.clone();
     popup::open(s, menu, press, tx, move |s: &mut App, picked, tx| {
         s.kernel.slots.get_mut(&crate::session_menu::MENUS).on = None;
         tx.instant();
         let Some(picked) = picked else { return };
-        if consolidated && crate::tabs::pins::run_menu(s, &srv, &sid, picked) {
+        if consolidated && crate::tabs::pins::run_menu(s, &srv, &sid, picked, tx, Some(rune::PopupAnchor::from(anchor.clone()))) {
             return;
         }
         let visible = || pinned_keys(s);

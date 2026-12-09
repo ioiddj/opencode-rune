@@ -351,6 +351,7 @@ pub fn rename_field(p: &Pal, field: &TextEdit, style: TextStyle) -> El {
         .placeholder(t!("navigation.tabGroup.name"), p.faint)
         .spellcheck(false)
         .single_line()
+        .select_all_on_focus(true)
         .dir(rune::Direction::Auto)
         .truncate_fade()
         .h(20.0)
@@ -386,15 +387,19 @@ pub fn rename_field(p: &Pal, field: &TextEdit, style: TextStyle) -> El {
         .child(input)
 }
 
-pub fn new_group_for(s: &mut App, key: String) {
+pub fn new_group_for(s: &mut App, key: String, tx: &mut Tx) {
+    let id = opencode_kit::client::session_id();
     update(s, |doc| {
         let group = NavGroup {
-            id: opencode_kit::client::session_id(),
+            id: id.clone(),
             name: doc.next_name(),
             color: doc.next_color(),
         };
         doc.create_group(group, &[key])
     });
+    // Prompt for the name right away: the inline rename opens preseeded with the auto
+    // name (next_name's smallest free number), so typing replaces it in place.
+    start_rename(s, &id, tx);
 }
 
 /// Visual swatch tint for a manual group's color token (matching `pinned_area.rs:33-45`).
@@ -440,10 +445,10 @@ pub fn group_menu_lines(s: &App, key: &str) -> Vec<Line> {
 }
 
 /// Handles a picked menu item emitted by [`group_menu_lines`].
-pub fn run_group_menu(s: &mut App, key: &str, menu_id: &str) -> bool {
+pub fn run_group_menu(s: &mut App, key: &str, menu_id: &str, tx: &mut Tx) -> bool {
     let Some(rest) = menu_id.strip_prefix("navgrp:") else { return false };
     match rest {
-        "new" => new_group_for(s, key.to_owned()),
+        "new" => new_group_for(s, key.to_owned(), tx),
         "out" => update(s, |d| d.assign_group(key, None)),
         _ => match rest.strip_prefix("in:") {
             Some(gid) => {
@@ -499,11 +504,11 @@ pub fn tab_menu_lines(s: &App, uid: &str) -> Vec<Line> {
 }
 
 /// Executes a New navigation tab context menu item (`SessionMenuHost::run_tab_menu_extra`).
-pub fn run_tab_menu(s: &mut App, uid: &str, menu_id: &str) -> bool {
+pub fn run_tab_menu(s: &mut App, uid: &str, menu_id: &str, tx: &mut Tx) -> bool {
     let Some(t) = s.tab(uid) else { return false };
     if t.is_draft() {
         return false;
     }
     let key = nav_key(&t.server, &t.id);
-    run_group_menu(s, &key, menu_id)
+    run_group_menu(s, &key, menu_id, tx)
 }

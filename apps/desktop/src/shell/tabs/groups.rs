@@ -497,18 +497,25 @@ fn unnamed(n: usize) -> String {
     opencode_i18n::t!("tabs.groups.unnamed", number = n)
 }
 
-pub fn create(s: &mut App, seed: Option<&str>) {
+pub fn create(s: &mut App, seed: Option<&str>, tx: &mut Tx) {
     let uid = seed.map(str::to_owned).or_else(|| s.current_tab()).or_else(|| s.tabs.iter().find(|t| s.tab_visible(t)).map(Tab::uid));
     let Some(key) = uid.and_then(|uid| s.tab(&uid).map(tab_key)) else { return };
     let id = crate::windows::store::new_id();
+    let rename_id = id.clone();
+    let mut created_name: Option<String> = None;
     update(s, |d| {
         let color = model::next_manual_color(&d.manual_groups);
         let name = unnamed(model::next_manual_number(&d.manual_groups, &unnamed));
         d.mode = Mode::None;
-        d.manual_groups.push(ManualGroup { id: id.clone(), name, color });
+        d.manual_groups.push(ManualGroup { id: id.clone(), name: name.clone(), color });
         d.manual_assignments.insert(key, id);
+        created_name = Some(name);
     });
     canonicalize_now(s);
+    // Prompt for the name right away: inline rename preseeded with the auto name.
+    if let Some(name) = created_name {
+        rename_step(s, RenameEvent::Start { group: &rename_id, name: &name }, tx);
+    }
 }
 
 pub fn assign(s: &mut App, uid: &str, id: Option<&str>) {
@@ -686,10 +693,10 @@ pub fn tab_menu(s: &App, uid: &str) -> Vec<crate::session_menu::Line> {
     }]
 }
 
-pub fn run_tab_menu(s: &mut App, uid: &str, id: &str) -> bool {
+pub fn run_tab_menu(s: &mut App, uid: &str, id: &str, tx: &mut Tx) -> bool {
     let Some(rest) = id.strip_prefix("tab-group:") else { return false };
     match rest {
-        "new" => create(s, Some(uid)),
+        "new" => create(s, Some(uid), tx),
         "out" => assign(s, uid, None),
         _ => match rest.strip_prefix("in:") {
             Some(g) => {

@@ -3,8 +3,9 @@
 //! module feeds it the pointer, the wheel, the keys and its timers. Every model has a flyout: its
 //! efforts, or Default alone.
 //!
-//! - The first flyout waits 100 ms of the pointer on a row; while one is open, and for 300 ms
-//!   after the pointer leaves it, the next opens at once.
+//! - It opens beside the row the keys light and stays while the pointer wanders; the pointer
+//!   never opens it (Desktop waits 100 ms on a row — reasoning is picked from the composer's
+//!   separate effort popover here instead).
 //! - A safe triangle, from the pointer's last point on the flyout's row to the flyout's near
 //!   corners, keeps the flyout while the pointer crosses other rows on its way in. Resting on a
 //!   row inside it for 300 ms hands over to that row, as on macOS.
@@ -57,10 +58,8 @@ impl Pointer {
 /// A flyout event queued by a pointer handler, with the `Tx::clock` it happened at.
 #[derive(Clone, Debug)]
 enum Pending {
-    RowMoved { id: String, active: Option<String>, point: Point, flyout: Option<Rect>, clock: f64 },
     RowLeft { onto: Onto, point: Point, flyout: Option<Rect>, clock: f64 },
     PointerOutside { point: Point, flyout: Option<Rect>, clock: f64 },
-    Scrolled { key: String, point: Point, clock: f64 },
     FlyoutEntered { clock: f64 },
 }
 
@@ -208,10 +207,8 @@ pub trait ModelHover: PickerHost + Sized + 'static {
         let mut any = false;
         for p in pending {
             let changed = match p {
-                Pending::RowMoved { id, active, point, flyout, clock } => self.flyout_event_at(Event::RowMoved { id: &id, active: active.as_deref(), point, flyout }, Some(clock), tx),
                 Pending::RowLeft { onto, point, flyout, clock } => self.flyout_event_at(Event::RowLeft { onto, point, flyout }, Some(clock), tx),
                 Pending::PointerOutside { point, flyout, clock } => self.flyout_event_at(Event::PointerOutside { point, flyout }, Some(clock), tx),
-                Pending::Scrolled { key, point, clock } => self.flyout_event_at(Event::Scrolled { target: Some((&key, point)) }, Some(clock), tx),
                 Pending::FlyoutEntered { clock } => self.flyout_event_at(Event::FlyoutEntered, Some(clock), tx),
             };
             any |= changed;
@@ -220,16 +217,14 @@ pub trait ModelHover: PickerHost + Sized + 'static {
     }
 
     /// The pointer moved on the model row `key` (Desktop's row `onMouseMove`).
-    fn model_row_moved(&mut self, key: &str, at: Point, tx: &mut Tx) {
+    fn model_row_moved(&mut self, _key: &str, at: Point, tx: &mut Tx) {
         let h = &self.pickers().hover;
         if h.row_at.get() == Some(at) {
             return;
         }
         h.row_at.set(Some(at));
-        let flyout = h.flyout.get();
-        let items = self.picker_items_cached();
-        let active = self.picker_active(&items);
-        h.pending.borrow_mut().push(Pending::RowMoved { id: key.to_owned(), active, point: at, flyout, clock: tx.clock() });
+        // The pointer no longer opens the flyout (reasoning is picked from the composer's
+        // separate effort popover, which stays put); the keys still drive it beside the lit row.
         tx.live_only();
     }
 
@@ -241,13 +236,6 @@ pub trait ModelHover: PickerHost + Sized + 'static {
         if inside {
             tx.instant();
             crate::popover::jump_highlight();
-            if let Pointer::Still(point) = pointer
-                && machine::follows_pointer(&self.pickers().hover.state)
-            {
-                let clock = tx.clock();
-                self.pickers().hover.pending.borrow_mut().push(Pending::Scrolled { key: key.to_owned(), point, clock });
-                tx.live_only();
-            }
             return;
         }
         let Some(point) = pointer.point() else { return };
@@ -318,8 +306,9 @@ pub trait ModelHover: PickerHost + Sized + 'static {
         if self.pickers().hover.flyout_model() == Some(key) {
             return self.flyout_event(Event::Dismissed, tx);
         }
-        let point = self.pickers().hover.pointer.get().point().unwrap_or_default();
-        self.flyout_event(Event::Scrolled { target: Some((key, point)) }, tx);
+        // The keys' event, not Scrolled: Scrolled is gated on the pointer following, so it
+        // could never pin once the keyboard drives the flyout.
+        self.flyout_event(Event::Keyboard { id: Some(key) }, tx);
     }
 }
 

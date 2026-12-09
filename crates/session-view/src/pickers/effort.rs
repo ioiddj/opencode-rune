@@ -35,9 +35,12 @@ impl Pickers {
     /// before the configured one, and only an effort the model has.
     pub(crate) fn inherited_effort(&self, agent: &str, key: &str) -> String {
         let Some(m) = self.catalog.models.iter().find(|m| m.key.as_ref() == key).filter(|m| !m.variants.is_empty()) else { return String::new() };
+        // A saved "default" is the Automatic sentinel (`set_variant`): it names no effort, so
+        // the configured one still applies; only a real saved variant outranks it.
         self.prefs.variant(key)
+            .filter(|v| *v != "default")
             .or_else(|| self.configured_effort(agent, key))
-            .filter(|v| *v != "default" && m.variants.iter().any(|x| x.as_str() == *v))
+            .filter(|v| m.variants.iter().any(|x| x.as_str() == *v))
             .unwrap_or_default()
             .to_owned()
     }

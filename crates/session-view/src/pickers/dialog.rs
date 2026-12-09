@@ -343,7 +343,7 @@ fn model_row<S: PickerHost>(s: &S, p: &Pal, item: &Item, lit: bool, selected: bo
     let budget = s.model_budget(&key);
     let effort = lit.then(|| {
         let raw = s.model_effort(&key).unwrap_or_default();
-        if is_default_effort(&raw) { opencode_i18n::t!("common.default").to_owned() } else { effort_label(&raw) }
+        if is_default_effort(&raw) { opencode_i18n::t!("rune.picker.effort.automatic").to_owned() } else { effort_label(&raw) }
     });
     let variant = effort.as_ref().map(|label| {
         row().key("variant").shrink().min_w(0.0).max_w(VARIANT_W).center_y()

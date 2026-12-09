@@ -557,8 +557,8 @@ impl ComposerHost for App {
 fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     let selected = s.selection();
     let model = selected.model;
-    let effort = if model::is_default_effort(&model.variant) {
-        t!("common.default").into()
+    let effort = if selected.effort == session_view::pickers::Effort::Inherited || model::is_default_effort(&model.variant) {
+        t!("rune.picker.effort.automatic").into()
     } else {
         model::effort_label(&model.variant)
     };
@@ -589,7 +589,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     out.extend(agent.map(hidden));
     out.push(hidden(session_view::pickers::view::model_trigger(s, p, &model, provider.as_deref(), &model_name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), fold.chevrons).shrink().min_w(0.0)));
     if effort_shows {
-        out.push(hidden(session_view::pickers::view::effort_trigger(s, p, &model.variant, fold.chevrons)));
+        out.push(hidden(session_view::pickers::view::effort_trigger(s, p, &model.variant, default_effort || s.selection().effort == session_view::pickers::Effort::Inherited, fold.chevrons)));
     }
     // Shell mode has no other delivery, and its Exit stands where that hint would.
     let actions = if s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {

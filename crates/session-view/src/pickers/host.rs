@@ -195,7 +195,7 @@ pub trait PickerHost: ComposerHost {
             Kind::Agent => pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
-                std::iter::once(Item::new("default", opencode_i18n::t!("common.default")))
+                std::iter::once(Item::new("default", opencode_i18n::t!("rune.picker.effort.automatic")))
                     .chain(variants.into_iter().flat_map(|m| &m.variants).map(|v| Item::new(v.clone(), effort_label(v)))).collect()
             }
             Kind::Project => self.picker_projects(),
@@ -272,7 +272,7 @@ pub trait PickerHost: ComposerHost {
         match kind {
             Kind::Model => s.model.key(),
             Kind::Agent => s.agent,
-            Kind::Effort => if s.model.variant.is_empty() { "default".into() } else { s.model.variant },
+            Kind::Effort => if s.effort == Effort::Inherited || s.model.variant.is_empty() { "default".into() } else { s.model.variant },
             Kind::Project => self.picker_project_current(),
         }
     }
@@ -399,10 +399,17 @@ pub trait PickerHost: ComposerHost {
                 selected.model.provider = m.provider.clone();
                 let staged = pk.staged.get(key).cloned();
                 match staged {
-                    Some(staged) => {
+                    Some(staged) if !staged.is_empty() => {
                         pk.prefs.set_variant(key, &staged);
                         selected.model.variant = staged;
                         selected.effort = Effort::Chosen;
+                    }
+                    // Staged "" is Automatic (the flyout's first option): inherit like no
+                    // staging at all; the variant resolves below through the saved sentinel,
+                    // the configured effort, then the model's own default.
+                    Some(_) => {
+                        pk.prefs.set_variant(key, "");
+                        selected.effort = Effort::Inherited;
                     }
                     None if same => {}
                     None => selected.effort = Effort::Inherited,
@@ -442,8 +449,15 @@ pub trait PickerHost: ComposerHost {
                 selected.agent = key.into();
             }
             Kind::Effort => {
-                selected.model.variant = if key == "default" { String::new() } else { key.into() };
-                selected.effort = Effort::Chosen;
+                if key == "default" {
+                    // Automatic: no effort chosen; the variant resolves again below (and on
+                    // later reads in a draft), through saved, configured, then the model's own.
+                    selected.model.variant = String::new();
+                    selected.effort = Effort::Inherited;
+                } else {
+                    selected.model.variant = key.into();
+                    selected.effort = Effort::Chosen;
+                }
                 pk.prefs.set_variant(&selected.model.key(), &selected.model.variant);
             }
             Kind::Project => return false,

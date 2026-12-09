@@ -309,6 +309,7 @@
   "rune.sections.expand": "Expand",
   "rune.sections.group": "Group",
   "rune.sections.moveTo": "Move to section",
+  "rune.picker.effort.automatic": "Automatic",
   "rune.sections.name": "Section name",
   "rune.sections.new": "New section",
   "rune.sections.newWith": "New section with {{count}} tabs",

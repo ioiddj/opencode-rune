@@ -284,21 +284,20 @@ pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     let badge = model_trigger_badge(s, &model.key());
     out.push(model_trigger(s, p, &model, provider.as_deref(), &name, badge.as_ref().map(|(l, d)| (l.as_str(), *d)), true).shrink().min_w(0.0));
     if s.has_effort() {
-        out.push(effort_trigger(s, p, &model.variant, true));
+        let automatic = selected.effort == super::Effort::Inherited || is_default_effort(&model.variant);
+        out.push(effort_trigger(s, p, &model.variant, automatic, true));
     }
     out
 }
 
-/// The effort's button. "Default", the absence of a choice, shows only while the pointer is
-/// over the composer, keyboard focus is on the effort button itself, or its list is open
-/// (`editor.css:87`); it keeps its room meanwhile without leaking on prompt keyboard focus.
-pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, chevron: bool) -> El {
-    let default = is_default_effort(variant);
-    let label = if default { opencode_i18n::t!("common.default").to_owned() } else { effort_label(variant) };
+/// The effort's button: shown whenever the model has efforts (the narrow fold may still fold
+/// it out for room), labeled Automatic while the selection inherits its effort. (Desktop
+/// reveals it only on composer hover, `editor.css:87`; here the level must never be a
+/// hover-only discovery, so it stays put and opens its popover on click like the other
+/// triggers.)
+pub fn effort_trigger<S: PickerHost>(s: &S, p: &Pal, variant: &str, automatic: bool, chevron: bool) -> El {
+    let label = if automatic { opencode_i18n::t!("rune.picker.effort.automatic").to_owned() } else { effort_label(variant) };
     let button = trigger(s, p, Kind::Effort, &label, p.muted, chevron);
-    let shown = crate::style::hover_none() || !default || s.pickers().open() == Some(Kind::Effort) || s.pickers().composer_hovered;
-    let button = button.opacity_motion(rune::Anim::INSTANT);
-    let button = if shown { button } else { button.group_opacity(0.0, 1.0) };
     el().key("effort-slot").hover_group_focus().hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT).child(button)
 }
 

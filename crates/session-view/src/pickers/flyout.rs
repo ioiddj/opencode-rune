@@ -1,7 +1,9 @@
 //! The lit model's flyout beside its row in the model dialog (`select-dialog.tsx:1057-1121`,
-//! `select-dialog.css:226-245`): Default and each of its efforts, the one it would run with
-//! checked, then Favorite (or Unfavorite) with its shortcut, then what the model is. Resting on
-//! the row opens it ([`super::hover`]); picking an effort picks the model with it. It appears at
+//! `select-dialog.css:226-245`): Automatic and each of its efforts, the one it would run with
+//! checked, then Favorite (or Unfavorite) with its shortcut, then what the model is. The keys
+//! open it beside the lit row ([`super::hover`]); the pointer no longer opens it — reasoning is
+//! picked from the composer's separate effort popover instead. Picking an effort picks the
+//! model with it. It appears at
 //! once, 160 pt wide, 6 pt past the dialog's edge (`LIST.inset + 6 pt` from the row's end) with its first option level with the row
 //! (`placeFlyout`, `select-dialog-machine.ts:348-359`).
 
@@ -10,7 +12,7 @@ use rune::{Align, Color, El, Side, TextStyle, Transition, Tx, col, icon, row, te
 use rune_theme_opencode::icons as ic;
 
 use super::hover::ModelHover;
-use super::{Kind, PickerHost};
+use super::{Effort, Kind, PickerHost};
 use crate::palette::Pal;
 use crate::popover::{self as pop, MENU};
 use crate::style::UI;
@@ -66,6 +68,16 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     let keyed = active_option_key(s);
     let lit = keyed.as_deref().or_else(|| pk.hover.lit());
     let now = s.model_effort(flyout).unwrap_or_default();
+    // Automatic: nothing staged this dialog session (or an empty staging), or the selection
+    // itself inherits — the flyout's first option, resolving through saved, configured, then
+    // the model's own default.
+    let automatic = match pk.staged.get(flyout) {
+        Some(staged) => staged.is_empty(),
+        None => {
+            let sel = s.selection();
+            sel.model.key() != flyout || sel.effort == Effort::Inherited || is_default_effort(&sel.model.variant)
+        }
+    };
     let mut list = col().key("effort-options").w_full().py(MENU.inset);
     if let Some((label, reached)) = s.model_budget(flyout) {
         list = list.child(text(label).font(UI).color(if reached { p.v2.danger.fg } else { p.muted }).padding(8.0)).child(separator(p, "budget-rule"));
@@ -73,9 +85,9 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
     // A model without efforts still lists Default, its only option.
     for effort in std::iter::once(String::new()).chain(model.variants.iter().filter(|v| !is_default_effort(v)).cloned()) {
         let default = is_default_effort(&effort);
-        let label = if default { opencode_i18n::t!("common.default").to_owned() } else { effort_label(&effort) };
+        let label = if default { opencode_i18n::t!("rune.picker.effort.automatic").to_owned() } else { effort_label(&effort) };
         let id = format!("effort-{}", if default { "default" } else { effort.as_str() });
-        let is_checked = if default { is_default_effort(&now) } else { effort == now };
+        let is_checked = if default { automatic } else { !automatic && effort == now };
         let check = icon(&ic::CHECK, pop::SLOT).color(p.icon);
         let indicator = row().key("indicator").size(pop::SLOT, pop::SLOT).center().children(is_checked.then_some(check));
         let key = flyout.to_owned();

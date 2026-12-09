@@ -151,9 +151,9 @@ pub fn files_sidebar<H: FilesHost + 'static>(
     let list_area = if !ws.tree_load.is_ready() {
         tree_status_view::<H>(p, session_id, ws.tree_load)
     } else if s.files().filter.text.trim().is_empty() {
-        workspace_tree_view::<H>(p, session_id, ws, active_path, None)
+        workspace_tree_view::<H>(p, session_id, ws, active_path, None, None)
     } else {
-        filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None)
+        filtered_files_view(s, p, session_id, active_path, &s.files().filter.text, None, None)
     };
 
     col()
@@ -199,15 +199,23 @@ pub fn tree_status_view<H: FilesHost + 'static>(p: &Pal, session_id: &str, load:
         .child(text(opencode_i18n::t!("ui.sessionReview.image.loading")).font(UI_SMALL).color(p.muted))
 }
 
+/// A file-row activation hook for a tree view: invoked with the row's path after the row's
+/// own press handling (a file opens; folders toggle and never invoke it). The plugin host
+/// uses it to notify a `ui.fileTree`'s JS `onSelect` with the same path-bearing event the
+/// diff trees send; `None` is the plain internal behaviour.
+pub type FilePickHandler<H> = Rc<dyn Fn(&mut H, &mut Tx, &str)>;
+
 /// The workspace's folders and files, its folders opening as they're pressed. A file's row opens
 /// it in a preview tab, a double press keeps it. `kinds` are the change letters (`add`, `del`,
-/// `mix`) to end rows with; without them, the session's review says.
+/// `mix`) to end rows with; without them, the session's review says. `pick`, when given, is
+/// invoked with a file row's path after it opens.
 pub fn workspace_tree_view<H: FilesHost + 'static>(
     p: &Pal,
     session_id: &str,
     ws: &SessionFiles,
     active_path: Option<&str>,
     kinds: Option<Rc<HashMap<String, String>>>,
+    pick: Option<FilePickHandler<H>>,
 ) -> El {
     // Filter out internal `__placeholder__` sentinel leaves kept for empty collapsed directories.
     let visible_indices: Vec<usize> = (0..ws.tree.visible_len())
@@ -220,6 +228,7 @@ pub fn workspace_tree_view<H: FilesHost + 'static>(
     let sid_rows = session_id.to_owned();
     let act_owned = active_path.map(str::to_owned);
     let pal = *p;
+    let pick_rows = pick;
 
     let list = col()
         .key("files-tree-rows")
@@ -267,9 +276,17 @@ pub fn workspace_tree_view<H: FilesHost + 'static>(
                 let id_ctx = tr.id.to_owned();
                 let glyph = (!is_dir).then(|| tree_icons::file(&node.name));
                 let expanded = if is_dir { Some(tr.expanded.unwrap_or(false)) } else { None };
+                let pick_row = pick_rows.clone();
                 let mut r = chrome::tree_row_in(&pal, &node.name, tr.depth, expanded, glyph, active, chrome::PIERRE)
                     .position_in_set(i + 1, count)
-                    .on_press(move |s: &mut H, tx: &mut Tx| on_tree_row_press(s, &id_click, is_dir, tx));
+                    .on_press(move |s: &mut H, tx: &mut Tx| {
+                        on_tree_row_press(s, &id_click, is_dir, tx);
+                        if !is_dir {
+                            if let Some(cb) = &pick_row {
+                                cb(s, tx, &id_click);
+                            }
+                        }
+                    });
                 if !is_dir {
                     r = r.on_double_press(move |s: &mut H, tx: &mut Tx| {
                         ops::open_workspace_file_or_page(s, &id_dbl, false, tx);
@@ -344,6 +361,7 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
     active_path: Option<&str>,
     query: &str,
     kinds: Option<Rc<HashMap<String, String>>>,
+    pick: Option<FilePickHandler<H>>,
 ) -> El {
     let filtered = ops::filtered_files(s, session_id, query);
     if filtered.is_empty() {
@@ -389,6 +407,7 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
                 let trimmed = opencode_kit::path::trim(path);
                 let (dir, name) = opencode_kit::path::split(path);
                 let (click_p, dbl_p) = (path.clone(), path.clone());
+                let pick_row = pick.clone();
                 let t = tree_icons::file(name);
                 // `file-tree-v2-row` (`packages/gui-plugins/src/file/list.tsx:201-206`): 28 tall,
                 // 8 in, 6 apart, 6 round; folder muted, filename `text-text-base` (v1 `--text-base`,
@@ -423,7 +442,12 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
                     .hover_motion(INSTANT, INSTANT)
                     .role("option")
                     .checked(highlighted)
-                    .on_press(move |s: &mut H, tx: &mut Tx| ops::open_workspace_file_or_page(s, &click_p, true, tx))
+                    .on_press(move |s: &mut H, tx: &mut Tx| {
+                        ops::open_workspace_file_or_page(s, &click_p, true, tx);
+                        if let Some(cb) = &pick_row {
+                            cb(s, tx, &click_p);
+                        }
+                    })
                     .on_double_press(move |s: &mut H, tx: &mut Tx| ops::open_workspace_file_or_page(s, &dbl_p, false, tx))
                     .child(icon(t.icon(), 16.0).color(if on { t.color(pal.dark) } else { pal.icon_muted }))
                     .child(label);

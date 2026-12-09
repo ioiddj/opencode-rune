@@ -223,7 +223,8 @@ panel.wide = function (env, view, props) {
         );
     }
     if (path) {
-        main.push(ui.codeView({ doc: env.Workspace.OpenDocument(path), grow: 1 }));
+        const doc = env.Workspace.OpenDocument(path);
+        main.push(doc.Missing() || doc.Binary() ? ui.codeView({ doc, grow: 1 }) : ui.codeEditor({ key: `editor:${path}`, doc, grow: 1 }));
     } else {
         main.push(empty(env, view));
     }

@@ -229,6 +229,7 @@ pub fn side_region<H: PanelsHost + 'static>(
                 (body_w.to_bits(), split_key, body_col_key, scale.to_bits()),
                 host.plugin_surfaces_version(),
                 host.plugin_tooltip_version(),
+                host.editor_version(),
                 host.composer_focused(),
             );
             // Leave the `region_with` placeholder unmodified for Rune's `same_root_el` reuse.

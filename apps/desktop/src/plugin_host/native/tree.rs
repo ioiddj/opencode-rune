@@ -27,7 +27,12 @@ const ROW_H: f32 = chrome::ROW_H;
 const LIST_ROW_H: f32 = 28.0;
 const MONO_COUNT: rune::TextStyle = rune::TextStyle::new(11.0, 450.0).mono().lh(15.0).features("'tnum' 1");
 
-/// Backing target of a `FileTreeModel` handle.
+/// Backing target of a `FileTreeModel` handle. This enum is the divergence seam for
+/// `ui.fileTree`'s modes: `Workspace` is filesystem browsing (the editor surface),
+/// `Diff`/`CustomDiff` are change review (the diff surface), and the change letters
+/// (`kinds`) belong to the diff kinds. Future Commits/Branches/PullRequests modes attach
+/// here as new variants with their own drawings and their own state owners (review-owned
+/// vs files-owned), not as flags on these three.
 #[derive(Clone)]
 pub(super) enum TreeKind {
     Workspace { sid: String },
@@ -250,7 +255,8 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
             return Ok(list);
         }
         if handle_field(a, "tree", "kind").as_deref() == Some("workspace") {
-            return Ok(workspace(app, &pal, a, &sid, kinds, selected, &filter));
+            let pick = a.press_later("onSelect");
+            return Ok(workspace(app, &pal, a, &sid, kinds, selected, &filter, pick));
         }
         let pick = a.press_later("onSelect");
         Ok(if filter.is_empty() { change_tree(app, &pal, &sid, kinds, selected, pick) } else { filtered(app, &pal, &sid, &filter, kinds, selected, highlighted, pick) })
@@ -260,7 +266,8 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
 
 /// A workspace's tree, or with `filter` the files the server and the tree find; with `narrow`,
 /// the narrow Files view (its open files over the tree, or the open file).
-fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, filter: &str) -> El {
+#[allow(clippy::too_many_arguments)]
+fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<String, String>>, selected: Option<String>, filter: &str, pick: Option<Press>) -> El {
     if a.flag("narrow") {
         cx::read(Dep::Files(sid.to_owned()));
         let project = app.session(sid).map(|s| s.project.clone()).unwrap_or_default();
@@ -269,6 +276,15 @@ fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<Stri
         return crate::files::narrow::view(app, p, sid, &project, a.number("width").unwrap_or(0.0) as f32, Some(notes));
     }
     cx::read(Dep::FilesTree(sid.to_owned()));
+    // The same `onSelect` notification the diff trees send (`picked`, and custom-diff's
+    // rows): the file row's own open still runs first, then the plugin is told the path.
+    // With no `onSelect` prop, `pick` is `None` and the tree behaves exactly as before.
+    let pick: Option<crate::files::view::FilePickHandler<App>> = pick.map(|cb| {
+        let handler: crate::files::view::FilePickHandler<App> = Rc::new(move |s: &mut App, tx: &mut Tx, path: &str| {
+            cb.run(s, tx, vec![("path", Data::String(path.to_owned()))]);
+        });
+        handler
+    });
     let empty = crate::files::SessionFiles::default();
     let ws = app.kernel.slots.get(&crate::files::FILES).sessions.get(sid).unwrap_or(&empty);
     if !ws.tree_load.is_ready() {
@@ -311,17 +327,22 @@ fn workspace(app: &App, p: &Pal, a: &NodeArgs, sid: &str, kinds: Rc<HashMap<Stri
             )
         };
         let width_bits = crate::files::view::tree_width_bits("files-tree", sid);
+        if let Some(pick) = &pick {
+            // A live onSelect handler rebuilds fresh every frame, like the diff trees:
+            // memoizing would freeze the first Press a plugin registered.
+            return crate::files::view::workspace_tree_view::<App>(p, sid, ws, selected.as_deref(), Some(kinds), Some(pick.clone()));
+        }
         return rune::memo(
             "files-workspace-tree",
             (p.theme, p.generation, p.dark, opencode_i18n::locale().id(), session_view::scroller::device_scale().to_bits(), sid, selected.as_deref(), tree_hash, width_bits),
-            || crate::files::view::workspace_tree_view::<App>(p, sid, ws, selected.as_deref(), Some(kinds)),
+            || crate::files::view::workspace_tree_view::<App>(p, sid, ws, selected.as_deref(), Some(kinds), None),
         );
     }
     if ws.search.asked() != Some(filter) {
         let (id, q) = (sid.to_owned(), filter.to_owned());
         app.later(Box::new(move |s: &mut App, _: &mut Tx| s.request_file_search(&id, &q)));
     }
-    crate::files::view::filtered_files_view(app, p, sid, selected.as_deref(), filter, Some(kinds))
+    crate::files::view::filtered_files_view(app, p, sid, selected.as_deref(), filter, Some(kinds), pick)
 }
 
 /// The change letter of `kind` (`add`, `del`, `mix`) at a row's end.

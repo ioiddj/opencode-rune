@@ -110,6 +110,12 @@ pub trait PanelsHost: opencode_kernel::AppEnv {
         let _ = plugin;
         false
     }
+    /// Version of the editor buffers, for regions hosting a `codeEditor` whose keystrokes land
+    /// in the editor slot rather than a tracked document dependency: hash it as a region input
+    /// or the region serves the pre-edit buffer (Rune reports the untracked read).
+    fn editor_version(&self) -> u64 {
+        0
+    }
     /// Blurs any focused plugin text fields (called when switching tabs or closing the side region).
     fn blur_panel_fields(&mut self) {}
 

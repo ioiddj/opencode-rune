@@ -48,7 +48,8 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     });
 
-    ctx.AddPanel({
+    // Kept on env so an arrow step can ask the host to render this panel again.
+    env.panel = ctx.AddPanel({
         id: PANEL,
         title: I18n.T("command.open"),
         icon: "file-tree",

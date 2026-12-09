@@ -84,6 +84,9 @@ panel.tabs = function (env, sid, open) {
 
 // Opens `path` in a kept tab (or browser preview for HTML files), in place of the launcher.
 panel.open = function (env, sid, path) {
+    if (env.steppedBySession != null) {
+        delete env.steppedBySession[sid];
+    }
     env.Layout.ClosePanel("main", { sessionId: sid, instance: panel.OPEN });
     env.Workspace.OpenFile(sid, path, { preview: false });
 };
@@ -218,11 +221,25 @@ function empty(env, view) {
 panel.wide = function (env, view, props) {
     const id = props.instance || panel.OPEN;
     const launcher = panel.path(id) === null;
-    let path = panel.path(id);
-    if (launcher) {
+    const tabPath = panel.path(id);
+    // An arrow step swaps the viewed file in place, as the diff viewer's arrows swap theirs:
+    // the stepped override (per session, as in the editor plugin's `steppedPath`) wins over
+    // the tab's own path and over the launcher's live inheritance below, until the tab path
+    // changes — a tree click or Enter pick (`panel.open`, or the host opening the picked
+    // file's tab) — which clears it. The override is keyed by the tab path it was stepped
+    // from, so switching tabs also drops it.
+    const steppedBySession = (env.steppedBySession ??= {});
+    const steppedTabBySession = (env.steppedTabBySession ??= {});
+    if (steppedTabBySession[props.sessionId] !== tabPath) {
+        delete steppedBySession[props.sessionId];
+        steppedTabBySession[props.sessionId] = tabPath;
+    }
+    let path = steppedBySession[props.sessionId] || tabPath;
+    if (path == null && launcher) {
         // The launcher inherits the file the diff viewer is showing in this session, so the
         // editor beside the tree opens on it instead of the empty placeholder. Live while
-        // the launcher lasts; picking a file (`panel.open`) replaces it with that tab.
+        // the launcher lasts and no arrow has stepped away from it; picking a file
+        // (`panel.open`) replaces it with that tab.
         const changes = env.changes.Get();
         const active = changes?.active?.(props.sessionId);
         if (typeof active === "string" && active !== "") {
@@ -276,7 +293,8 @@ panel.wide = function (env, view, props) {
             return () => {
                 const at = index === -1 ? (by > 0 ? -1 : 0) : index;
                 const nx = (((at + by) % order.length) + order.length) % order.length;
-                panel.open(env, props.sessionId, order[nx]);
+                (env.steppedBySession ??= {})[props.sessionId] = order[nx];
+                env.panel?.Refresh();
             };
         };
         if (opened) {

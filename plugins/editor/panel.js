@@ -44,6 +44,7 @@ panel.instancePath = function (id) {
 panel.render = function (env, view, props) {
     // Read the field's version so typing rebuilds the tab.
     const fieldVer = env.path.Version();
+    env.treeFilter.Version();
     // An arrow step's path wins until the field text moves away from it (typing); focus or
     // selection changes bump Version() but not the text, so compare text, not the version.
     if (env.steppedPath != null && env.path.Text().trim() !== env.steppedPath) {
@@ -105,7 +106,6 @@ panel.render = function (env, view, props) {
     }
     const bar = [
         arrow("editor-prev-file", "review-arrow-left", `${env.I18n.T("ui.sessionReviewV2.previousFile")} \u2190`, step(-1)),
-        ui.field({ key: "editor-path", editor: env.path, variant: "filter", placeholder: "Path to a file in this folder", grow: 1 }),
         arrow("editor-next-file", "review-arrow-right", `${env.I18n.T("ui.sessionReviewV2.nextFile")} \u2192`, step(1)),
     ];
     // The file's topbar, as the diff viewer's file header: type icon, name, relative path.
@@ -120,10 +120,41 @@ panel.render = function (env, view, props) {
                   ]),
                   ui.col({ w: "full", h: 1, fill: "border-base" }, []),
               ]);
-    return ui.col({ w: "full", h: "full" }, [
-        ui.col({ key: "editor-path-bar", w: "full", pad: 8 }, [ui.row({ key: "editor-path-row", gap: 8, align: "center" }, bar)]),
-        ...(head ? [head] : []),
-        body,
+    // The file tree beside the editor, as in the Files panel: browsing drives the path
+    // field (and the stepped override), so tree and editor stay in one motion.
+    const treeQuery = env.treeFilter.Text();
+    const sideBar = env.Layout.PanelSidebar();
+    const atEnd = sideBar.side === "end";
+    const sidebar = ui.col({ key: "editor-side", w: "full", h: "full" }, [
+        ui.row({ key: "editor-side-head", h: 48, pl: atEnd ? 16 : 54, pr: atEnd ? 54 : 16, gap: 8, align: "center" }, [
+            ui.text(basename(props.directory) || env.I18n.T("rune.files.workspace"), { size: 13, weight: "medium", lineHeight: 16, color: "text-strong", fadeOut: true, shrink: true, minW: 0 }),
+            ui.spacer(),
+            ...(path ? [ui.openInButton({ key: "editor-open-in", path })] : []),
+        ]),
+        ui.col({ key: "editor-tree-filter-slot", w: "full", px: 12, pb: 4 }, [
+            ui.field({ key: "editor-tree-filter", editor: env.treeFilter, variant: "filter", placeholder: env.I18n.T("ui.sessionReviewV2.filterFiles") }),
+        ]),
+        ui.fileTree({
+            tree: env.Workspace.OpenTree(props.directory),
+            filter: treeQuery,
+            grow: 1,
+            ...(path != null ? { selectedPath: path } : {}),
+            onSelect: (e) => {
+                if (e.path) {
+                    env.path.SetText(e.path);
+                    env.steppedPath = e.path;
+                }
+            },
+        }),
+    ]);
+    const maxW = Math.min(480, Math.max(200, (props.width || 400) * 0.6));
+    return ui.panelSidebar({ id: "editor", maxWidth: maxW, locked: false }, [
+        sidebar,
+        ui.col({ key: "editor-main", w: "full", h: "full" }, [
+            ui.col({ key: "editor-path-bar", w: "full", pad: 8 }, [ui.row({ key: "editor-path-row", gap: 8, align: "center" }, bar)]),
+            ...(head ? [head] : []),
+            body,
+        ]),
     ]);
 };
 

@@ -14,10 +14,13 @@ module.exports = plugin.defineWindow((ctx) => {
     const env = {
         I18n: ctx.GetService("I18n"),
         Workspace: ctx.GetService("Workspace"),
+        Layout: ctx.GetService("Layout"),
         // The review's changes, for inheriting the file its diff viewer is showing.
         changes: Contracts.Use("review.changes"),
         // Editor 0 of this plugin: the path field, kept across hot reloads.
         path: ctx.CreateEditor(""),
+        // Editor 1: the tree filter beside the editor, kept across hot reloads.
+        treeFilter: ctx.CreateEditor(""),
     };
 
     ctx.AddPanel({

@@ -623,7 +623,20 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
         Ok(opencode_code_view::editor::CodeEditor::new(
             "code-editor",
             move |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab(&get_sid, &get_path),
-            move |s: &mut App| s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&mut_sid, &mut_path, &text),
+            move |s: &mut App| {
+                // Read the doc text now, not the render-time capture: a keystroke racing the
+                // deferred seed must not seed from the stale (pre-load) snapshot.
+                let current = s
+                    .kernel
+                    .slots
+                    .get(&crate::files::FILES)
+                    .sessions
+                    .get(&mut_sid)
+                    .and_then(|w| w.docs.get(&mut_path))
+                    .map(|d| d.text().to_owned())
+                    .unwrap_or_default();
+                s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&mut_sid, &mut_path, &current)
+            },
         )
         .save(move |s: &mut App, text: &str| {
             opencode_feature_files::FilesHost::write_workspace_file(s, &save_sid, &save_path, text)?;

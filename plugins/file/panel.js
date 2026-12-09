@@ -263,8 +263,9 @@ panel.wide = function (env, view, props) {
         // file order, then the file's type icon, name and relative path.
         const tree0 = env.Workspace.OpenTree(props.directory);
         const orderKey = `${props.directory}:${tree0.Version()}`;
-        if (env._orderCache?.key !== orderKey) {
-            env._orderCache = { key: orderKey, order: tree0.Find("") };
+        const orderKeyFull = `${props.sessionId}:${orderKey}`;
+        if (env._orderCache?.key !== orderKeyFull) {
+            env._orderCache = { key: orderKeyFull, order: tree0.Find("") };
         }
         const order = env._orderCache.order;
         const index = order.indexOf(path);

@@ -122,10 +122,37 @@ fn dispatch(s: &mut App, event: Event) -> bool {
     changed
 }
 
+/// One-shot failover off an exhausted free allowance: switch the routed session to a free
+/// model on a *different* provider (the limit is per-network Zen usage, so same-provider
+/// free models share the exhausted allowance) and let the prompt recall restore the draft
+/// for resend on the new model. Returns false when no alternate exists; the panel flow
+/// then takes over as before. Providers are finite, so repeated refusals walk providers
+/// at most once each before falling through.
+fn try_failover(s: &mut App) -> bool {
+    use session_view::pickers::PickerHost as _;
+    let failed_provider = s.selection().model.provider.clone();
+    if failed_provider.is_empty() || !matches!(*s.route, Route::Session { .. }) {
+        return false;
+    }
+    let pickers = &s.composer_ext.pickers;
+    let connected = |p: &str| pickers.catalog.provider_order.is_empty() || pickers.catalog.provider_order.iter().any(|x| x == p);
+    let candidate = pickers
+        .catalog
+        .models
+        .iter()
+        .find(|m| m.free && m.provider != failed_provider && connected(&m.provider) && !s.model_exhausted(m));
+    let Some(cand) = candidate else { return false };
+    let key = format!("{}:{}", cand.provider, cand.id);
+    s.apply_selection_for(session_view::pickers::Kind::Model, &key)
+}
+
 /// Records a `provider.free-limit` step failure from any session (`free-limit-panel.tsx:28-34`).
 pub(crate) fn on_step_failed(s: &mut App, data: &Value) -> bool {
     if data["error"]["type"].as_str() != Some("provider.free-limit") {
         return false;
+    }
+    if try_failover(s) {
+        return true;
     }
     let created_ms = data["eventCreated"].as_i64().unwrap_or(*s.now_ms);
     let retry_after_ms = data["error"]["retryAfterMs"]

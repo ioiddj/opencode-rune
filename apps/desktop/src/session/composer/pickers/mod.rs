@@ -50,7 +50,7 @@ impl PickerHost for App {
     }
     /// Desktop's order, not another session's model: a server with no sessions still names one.
     fn picker_fallback_model(&self) -> Option<ModelRef> {
-        self.composer_ext.pickers.fallback_model()
+        self.composer_ext.pickers.fallback_model_excluding(&|m| self.model_exhausted(m))
     }
     fn picker_subagent(&self) -> Option<(String, Selection)> {
         self.subagent_page().map(|i| (
@@ -108,6 +108,12 @@ impl PickerHost for App {
     }
     fn model_budget_left(&self, key: &str) -> Option<f64> {
         self.plugins.model_budget_left(key)
+    }
+    fn model_exhausted(&self, m: &opencode_kit::model::Model) -> bool {
+        let key = format!("{}:{}", m.provider, m.id);
+        self.model_budget(&key).is_some_and(|(_, reached)| reached)
+            || self.model_budget_left(&key).is_some_and(|left| left <= 0.0)
+            || (m.free && crate::free_limit::active(self))
     }
     fn picker_workspace_header(&self) -> Option<WorkspaceHeaderInfo> {
         let group = session_view::pickers::workspace::console_provider_group(&self.composer_ext.pickers)?;

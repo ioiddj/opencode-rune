@@ -20,6 +20,11 @@ pub trait PickerHost: ComposerHost {
     fn model_budget(&self, _key: &str) -> Option<(String, bool)> { None }
     /// Remaining budget in US dollars for `key` (`provider:id`), for the composer model trigger badge (`opencode#66845`).
     fn model_budget_left(&self, _key: &str) -> Option<f64> { None }
+    /// Whether `m` is usage-exhausted (budget reached or free allowance spent): exhausted
+    /// models are neither offered by the picker nor chosen as a fallback default.
+    fn model_exhausted(&self, _m: &Model) -> bool {
+        false
+    }
     /// OpenCode workspace header data (active sign-in accounts, Go badge, Go usage meter) for the
     /// model picker (`opencode#66848`, `opencode#66849`).
     fn picker_workspace_header(&self) -> Option<super::WorkspaceHeaderInfo> { None }
@@ -186,7 +191,7 @@ pub trait PickerHost: ComposerHost {
         let selection = self.selection();
         let pk = self.pickers();
         match kind {
-            Kind::Model => model_items(pk, &selection.model.key()),
+            Kind::Model => model_items(pk, &selection.model.key(), &|m| self.model_exhausted(m)),
             Kind::Agent => pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
@@ -545,7 +550,7 @@ fn group_by_provider<'a>(models: Vec<&'a Model>) -> Vec<(String, Vec<&'a Model>)
 ///
 /// With no search, each provider's shown models go newest first and the providers in Desktop's
 /// order (`select-dialog.tsx:85-98`, `:496`): its popular ones first, then the rest by name.
-fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
+fn model_items(pk: &Pickers, current: &str, exhausted: &dyn Fn(&Model) -> bool) -> Vec<Item> {
     // Rows are grouped by the provider's id; the header says its name as sent.
     let item = |m: &Model, group: &str, heading: &str, note: bool| Item {
         key: m.key.to_string(), label: m.name.clone(), group: group.to_owned(), heading: heading.to_owned(),
@@ -560,14 +565,14 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
         // sync_search rebuilds the index in the poll, so a short index here is a bug, not a state.
         debug_assert_eq!(rows.len(), pk.catalog.models.len(), "search index out of sync with the catalog");
         let hits = pk.catalog.models.iter().zip(&*rows)
-            .filter(|(m, _)| pk.visible(m))
+            .filter(|(m, _)| pk.visible(m) && !exhausted(m))
             .filter_map(|(m, f)| search::score_prepared(&q, f).map(|score| (score, m)));
         let mut kept = collapse_aliases(hits, current, &pk.prefs);
         kept.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| newest_first(a.1, b.1)));
         (Vec::new(), Vec::new(), group_by_provider(kept.into_iter().map(|(_, m)| m).collect()))
     } else {
         // Hidden models stay out of Favorites and Recent (`picker-sections.ts`, `select-dialog.tsx`, `opencode#67756`).
-        let find = |k: &str| pk.catalog.models.iter().find(|m| m.key.as_ref() == k && pk.visible(m));
+        let find = |k: &str| pk.catalog.models.iter().find(|m| m.key.as_ref() == k && pk.visible(m) && !exhausted(m));
         let cur = find(current);
         // A provider may list one model under two ids (an alias and its version, as Claude's
         // `opus` and `claude-opus-5-5`): keep Favorites keys intact so ⌘F unstars them, swap a
@@ -584,7 +589,7 @@ fn model_items(pk: &Pickers, current: &str) -> Vec<Item> {
         );
         let mut rest = dedup_aliases(
             pk.catalog.models.iter()
-                .filter(|m| pk.visible(m) && !favorites.iter().chain(&recent).any(|x| same_name(m, x))),
+                .filter(|m| pk.visible(m) && !exhausted(m) && !favorites.iter().chain(&recent).any(|x| same_name(m, x))),
             current,
             prefs,
         );

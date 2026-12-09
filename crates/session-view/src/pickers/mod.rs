@@ -498,17 +498,38 @@ impl Pickers {
     /// the configured model, else the most recent pick, else the first model of the first
     /// connected provider, each only while a connected provider lists it.
     pub fn fallback_model(&self) -> Option<ModelRef> {
+        self.fallback_model_excluding(&|_| false)
+    }
+
+    /// [`fallback_model`](Self::fallback_model) skipping exhausted models in every branch
+    /// (a default that cannot be sent helps no one); when everything is exhausted the
+    /// unfiltered first model still wins, matching the pre-gating behavior.
+    pub fn fallback_model_excluding(&self, exhausted: &dyn Fn(&Model) -> bool) -> Option<ModelRef> {
         let cat = &*self.catalog;
         let connected = |provider: &str| cat.provider_order.is_empty() || cat.provider_order.iter().any(|p| p == provider);
         let find = |provider: &str, id: &str| cat.models.iter().find(|m| m.provider == provider && m.id == id && connected(provider));
         let pick = |m: &Model| ModelRef { id: m.id.clone(), provider: m.provider.clone(), variant: String::new() };
-        let configured = cat.configured.clone().filter(|c| find(&c.provider, &c.id).is_some());
+        let configured = cat
+            .configured
+            .clone()
+            .filter(|c| find(&c.provider, &c.id).is_some_and(|m| !exhausted(m)));
         configured
-            .or_else(|| self.prefs.recent.iter().find_map(|k| k.split_once(':').and_then(|(p, id)| find(p, id))).map(pick))
-            .or_else(|| match cat.provider_order.is_empty() {
-                true => cat.models.first().map(pick),
-                false => cat.provider_order.iter().find_map(|p| cat.models.iter().find(|m| m.provider == *p)).map(pick),
+            .or_else(|| {
+                self.prefs
+                    .recent
+                    .iter()
+                    .find_map(|k| k.split_once(':').and_then(|(p, id)| find(p, id)).filter(|m| !exhausted(m)))
+                    .map(pick)
             })
+            .or_else(|| match cat.provider_order.is_empty() {
+                true => cat.models.iter().find(|m| !exhausted(m)).map(pick),
+                false => cat
+                    .provider_order
+                    .iter()
+                    .find_map(|p| cat.models.iter().find(|m| m.provider == *p && !exhausted(m)))
+                    .map(pick),
+            })
+            .or_else(|| cat.models.first().map(pick))
     }
 
     /// Reads `limit.context`, input pricing, and paid flags from a list of models, keyed by

@@ -30,10 +30,16 @@ fn thought_font() -> TextStyle {
 /// Between the thoughts of one row (`timeline-next.css:40-45`: `gap: 12px`).
 const THOUGHT_RUN_GAP: f32 = 12.0;
 
+/// Raw encrypted reasoning: small mono-style text (`reasoning_body`).
+const RAW_ENCRYPTED_FONT: TextStyle = TextStyle::new(11.0, 400.0).lh(15.0);
+
+
 /// One thought of a row of thoughts ([`reasoning`]): its words, and whether the model is still
 /// writing it.
 pub struct ThoughtPart<'a> {
     pub body: &'a str,
+    /// Retained encrypted reasoning blob, shown raw only when the host enables it.
+    pub raw: Option<&'a str>,
     pub streaming: bool,
 }
 
@@ -115,7 +121,7 @@ pub(crate) fn reasoning_in_row<S: TimelineHost>(s: &S, p: &Pal, key: &str, row_k
     // `open` stays as the press sees it, so a press mid-fold springs it back (never a snap).
     let closing = crate::disclosure::is_shutting(s, key);
     // `hideDetails={props.parts.every((part) => !part.text.trim())}` (`thought.tsx:50`).
-    let has_details = parts.iter().any(|part| !part.body.trim().is_empty());
+    let has_details = parts.iter().any(|part| !part.body.trim().is_empty() || (s.show_raw_reasoning() && part.raw.is_some_and(|raw| !raw.trim().is_empty())));
     let open = open && has_details;
     let closing = closing && has_details;
     let thinking_word = opencode_i18n::t!("ui.sessionTurn.status.thinking");
@@ -241,7 +247,7 @@ pub(crate) fn reasoning_in_row<S: TimelineHost>(s: &S, p: &Pal, key: &str, row_k
     }
     let mut c = col().w_full().child(head);
     if open || closing {
-        c = c.child(reasoning_body::<S>(p, key, default_open, fold_row, hold, hint, parts, closing, fade, 0.0));
+        c = c.child(reasoning_body::<S>(p, key, default_open, fold_row, hold, hint, parts, closing, fade, 0.0, s.show_raw_reasoning()));
     }
     c
 }
@@ -265,6 +271,7 @@ pub(crate) fn reasoning_body<S: TimelineHost>(
     closing: bool,
     fade: f32,
     top_offset: f32,
+    show_raw: bool,
 ) -> El {
     let md = |part: &ThoughtPart| {
         let style = markdown_style(p, p.muted, content_w() - 48.0).body_font(thought_font()).heading_font(1, THOUGHT).heading_font(2, THOUGHT).heading_font(3, THOUGHT).heading_font(4, THOUGHT);
@@ -280,6 +287,23 @@ pub(crate) fn reasoning_body<S: TimelineHost>(
         _ => col().key("thought").w_full().gap(THOUGHT_RUN_GAP).children(
             parts.iter().enumerate().filter(|(_, part)| part.streaming || !part.body.trim().is_empty()).map(|(i, part)| col().key(format!("part-{i}")).w_full().child(md(part))),
         ),
+    };
+    // Retained encrypted reasoning, raw and nested under the Markdown, only when the host
+    // enables it: small mono, wrap-anywhere, muted.
+    let body = if show_raw {
+        let mut blocks: Vec<El> = Vec::new();
+        for part in parts {
+            if let Some(raw) = part.raw.filter(|raw| !raw.trim().is_empty()) {
+                blocks.push(
+                    col().key("raw-encrypted").w_full().gap(4.0)
+                        .child(text(opencode_i18n::t!("rune.reasoning.rawEncrypted")).font(UI).color(p.muted))
+                        .child(text(raw.to_owned()).font(RAW_ENCRYPTED_FONT).color(p.muted).wrap_anywhere()),
+                );
+            }
+        }
+        if blocks.is_empty() { body } else { body.gap(THOUGHT_RUN_GAP).children(blocks) }
+    } else {
+        body
     };
     // The whole expanded thought fades in as one section while its height folds open on the
     // fold's spring (`disclosure::set`, 0.20 s): a 0.12 s fade lands under the height's edge

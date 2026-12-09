@@ -149,6 +149,15 @@ pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
         |x, on| x.show_agent = on,
     )
     .omit_search_description(),
+    PreferenceRow::switch(
+        PreferencePage::General,
+        PreferenceKey::new("settings-agent-default-model-on-switch", "agent-default-model-on-switch"),
+        key!("rune.settings.general.row.agentDefaultModel.title"),
+        key!("rune.settings.general.row.agentDefaultModel.description"),
+        |s| s.agent_default_model_on_switch,
+        |x, on| x.agent_default_model_on_switch = on,
+    )
+    .keywords("model agent switch default configured replace picked keep"),
     PreferenceRow::choice::<FollowUp>(
         PreferencePage::General,
         PreferenceKey::new("settings-follow-up-behavior", "settings-follow-up-behavior-select"),
@@ -159,6 +168,15 @@ pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
     )
     .keywords("queue steer follow up")
     .omit_search_description(),
+    PreferenceRow::switch(
+        PreferencePage::General,
+        PreferenceKey::new("settings-steer-model-switch", "steer-model-switch"),
+        key!("rune.settings.general.row.steerModelSwitch.title"),
+        key!("rune.settings.general.row.steerModelSwitch.description"),
+        |s| s.steer_model_switch,
+        |x, on| x.steer_model_switch = on,
+    )
+    .keywords("steer follow up model switch queued next step busy"),
     // Moved below Follow-up behavior (`packages/app/src/settings/general/general.tsx:327-337`, `opencode#67951`).
     PreferenceRow::switch(
         PreferencePage::General,
@@ -201,6 +219,26 @@ pub(crate) const MAIN_PREFERENCES: &[PreferenceRow] = &[
         |x, on| x.spellcheck = on,
     )
     .keywords("spelling spell check dictionary")
+    .omit_search_description(),
+    PreferenceRow::switch(
+        PreferencePage::General,
+        PreferenceKey::new("settings-retain-encrypted-reasoning", "retain-encrypted-reasoning-switch"),
+        key!("settings.general.row.retainEncryptedReasoning.title"),
+        key!("settings.general.row.retainEncryptedReasoning.description"),
+        |s| s.retain_encrypted_reasoning,
+        |x, on| x.retain_encrypted_reasoning = on,
+    )
+    .keywords("encrypted reasoning retain provider replay blob")
+    .omit_search_description(),
+    PreferenceRow::switch(
+        PreferencePage::General,
+        PreferenceKey::new("settings-show-raw-reasoning", "show-raw-reasoning-switch"),
+        key!("settings.general.row.showRawReasoning.title"),
+        key!("settings.general.row.showRawReasoning.description"),
+        |s| s.show_raw_reasoning,
+        |x, on| x.show_raw_reasoning = on,
+    )
+    .keywords("raw encrypted reasoning show thought")
     .omit_search_description(),
     // Official Settings > General (`settings/general/general.tsx:354-361`, opencode#66499).
     #[cfg(not(target_arch = "wasm32"))]

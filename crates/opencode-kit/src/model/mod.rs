@@ -470,7 +470,7 @@ impl ToolPart {
 #[derive(Clone, Debug)]
 pub enum Part {
     Text { text: String },
-    Reasoning { text: String, started: i64, completed: OptTimestamp },
+    Reasoning { text: String, started: i64, completed: OptTimestamp, encrypted: Option<String> },
     Tool(Box<ToolPart>),
 }
 
@@ -488,7 +488,7 @@ impl Part {
 
 #[cfg(target_pointer_width = "64")]
 const _: () = {
-    assert!(size_of::<Part>() <= 40);
+    assert!(size_of::<Part>() <= 64);
     assert!(size_of::<ToolPart>() == 56);
 };
 

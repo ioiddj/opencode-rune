@@ -149,6 +149,25 @@ pub struct Settings {
     pub pinch_zoom: bool,
     /// Underline misspelt words while typing (Desktop's `spellcheck`); on by default.
     pub spellcheck: bool,
+    /// Keep the provider's encrypted reasoning blob on this client (default off: today's
+    /// behaviour). Client retention only — the server replays its own stored copy to
+    /// providers regardless of this setting.
+    pub retain_encrypted_reasoning: bool,
+    /// Show retained encrypted reasoning raw under a thought (default off).
+    pub show_raw_reasoning: bool,
+    /// Swap to the exhausted-swap provider/model when the configured model is exhausted
+    /// instead of stopping on the blocking limit panel (default on).
+    pub exhausted_model_swap: bool,
+    /// Switching agent replaces a picked model with that agent's configured model; off
+    /// (default) a picked model stays picked.
+    pub agent_default_model_on_switch: bool,
+    /// Submitting a follow-up while busy with a different model selected switches the session to it (queued follow-ups included); off (default), a queued follow-up runs on the running model.
+    pub steer_model_switch: bool,
+    /// Provider new sessions swap to when a model is exhausted (`"opencode-go"` by default).
+    pub exhausted_swap_provider: String,
+    /// Model new sessions start with after a swap; empty is Automatic (that provider's
+    /// first free model).
+    pub exhausted_swap_model: String,
     /// Keep background service running after quit (`keep-running.ts`, opencode#66499); default true.
     pub keep_service_running: bool,
     /// First-quit background-service notice answered/skipped (`background-notice-machine.ts`).
@@ -232,6 +251,13 @@ impl Default for Settings {
             question_submit: QuestionSubmitKey::default(),
             pinch_zoom: false,
             spellcheck: true,
+            retain_encrypted_reasoning: false,
+            show_raw_reasoning: false,
+            exhausted_model_swap: true,
+            agent_default_model_on_switch: false,
+            steer_model_switch: false,
+            exhausted_swap_provider: "opencode-go".into(),
+            exhausted_swap_model: String::new(),
             keep_service_running: true,
             background_notice_shown: false,
             spellcheck_languages: Vec::new(),
@@ -260,6 +286,13 @@ impl Settings {
         let mut v = self.to_json_base();
         if let Some(m) = v.as_object_mut() {
             m.insert("keepServiceRunning".into(), json!(self.keep_service_running));
+            m.insert("retainEncryptedReasoning".into(), json!(self.retain_encrypted_reasoning));
+            m.insert("showRawReasoning".into(), json!(self.show_raw_reasoning));
+            m.insert("exhaustedModelSwap".into(), json!(self.exhausted_model_swap));
+            m.insert("agentDefaultModelOnSwitch".into(), json!(self.agent_default_model_on_switch));
+            m.insert("steerModelSwitch".into(), json!(self.steer_model_switch));
+            m.insert("exhaustedSwapProvider".into(), json!(self.exhausted_swap_provider));
+            m.insert("exhaustedSwapModel".into(), json!(self.exhausted_swap_model));
             m.insert("backgroundNoticeShown".into(), json!(self.background_notice_shown));
             if let Some(on) = self.tab_groups { m.insert("tabGroups".into(), json!(on)); }
         if let Some(on) = self.question_composer { m.insert("questionComposer".into(), json!(on)); }
@@ -407,6 +440,13 @@ impl Settings {
             question_submit: QuestionSubmitKey::parse(v["questionSubmitKey"].as_str()),
             pinch_zoom: v["pinchZoom"].as_bool().unwrap_or(d.pinch_zoom),
             spellcheck: v["spellcheck"].as_bool().unwrap_or(d.spellcheck),
+            retain_encrypted_reasoning: v["retainEncryptedReasoning"].as_bool().unwrap_or(false),
+            show_raw_reasoning: v["showRawReasoning"].as_bool().unwrap_or(false),
+            exhausted_model_swap: v["exhaustedModelSwap"].as_bool().unwrap_or(d.exhausted_model_swap),
+            agent_default_model_on_switch: v["agentDefaultModelOnSwitch"].as_bool().unwrap_or(d.agent_default_model_on_switch),
+            steer_model_switch: v["steerModelSwitch"].as_bool().unwrap_or(d.steer_model_switch),
+            exhausted_swap_provider: v["exhaustedSwapProvider"].as_str().map(str::to_owned).unwrap_or_else(|| d.exhausted_swap_provider.clone()),
+            exhausted_swap_model: v["exhaustedSwapModel"].as_str().map(str::to_owned).unwrap_or_else(|| d.exhausted_swap_model.clone()),
             keep_service_running: v["keepServiceRunning"].as_bool().unwrap_or(d.keep_service_running),
             background_notice_shown: v["backgroundNoticeShown"].as_bool().unwrap_or(d.background_notice_shown),
             mobile_diff_wrap: v["mobileDiffWrap"].as_bool().unwrap_or(d.mobile_diff_wrap),

@@ -207,6 +207,7 @@ fn silent_wakes(s: &mut App, open: bool) {
                     text: "**Checking Canary Baseline**\n\nInspecting the canary health summary before arming the channel watch.".into(),
                     started: 1_000,
                     completed: Some(1_600).into(),
+                    encrypted: None,
                 },
                 check_call,
                 Part::Text {
@@ -250,6 +251,7 @@ fn silent_wakes(s: &mut App, open: bool) {
                 text: thought.into(),
                 started: t0,
                 completed: Some(t0 + 700).into(),
+                encrypted: None,
             }]
             .into(),
             ..Default::default()

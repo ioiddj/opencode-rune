@@ -51,7 +51,7 @@ fn stored(log: &[(String, Value)], app: &[Part]) -> Vec<Part> {
         match ty.as_str() {
             "session.text.started" | "session.reasoning.started" => {
                 at.insert(key, parts.len());
-                parts.push(if text { Part::Text { text: String::new() } } else { Part::Reasoning { text: String::new(), started: 0, completed: None.into() } });
+                parts.push(if text { Part::Text { text: String::new() } } else { Part::Reasoning { text: String::new(), started: 0, completed: None.into(), encrypted: None } });
             }
             "session.text.delta" | "session.reasoning.delta" | "session.text.ended" | "session.reasoning.ended" => {
                 let Some(Part::Text { text: body } | Part::Reasoning { text: body, .. }) = at.get(&key).and_then(|&i| parts.get_mut(i)) else { continue };

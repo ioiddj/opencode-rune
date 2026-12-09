@@ -2,8 +2,9 @@
 //! single-message reads (`/api/session/:id/message/:msg`), and fixture transcripts.
 //!
 //! Avoids building intermediate `serde_json::Value` trees for message bodies and tool payloads:
-//! - Discarded encrypted `native.*` reasoning signatures (`interactionSignature`,
-//!   `reasoningEncryptedContent`, `signature`), non-`phase` `native.*` text fields, and compacted
+//! - Discarded `native.*` reasoning signatures (`interactionSignature`, `signature`) —
+//!   `reasoningEncryptedContent` alone is retained on `Part::Reasoning` (desktop may strip
+//!   it at ingestion, see `retain_encrypted_reasoning`) — non-`phase` `native.*` text fields, and compacted
 //!   `native.messages` histories are skipped on the first and only lex pass via `IgnoredAny` with
 //!   zero heap allocations.
 //! - Tool `state.input` and `state.metadata` are borrowed once at the leaf boundary into
@@ -122,6 +123,21 @@ map_visitor!('de, WireToolState<'de>, WireToolState::default(), |map| {
     Ok(out)
 });
 
+/// Captures `native.reasoningEncryptedContent` on a reasoning part; every other `native.*`
+/// field keeps the zero-allocation `IgnoredAny` skip.
+pub(super) struct WireReasoningNative(pub(super) Option<String>);
+map_visitor!('de, WireReasoningNative, WireReasoningNative(None), |map| {
+    let mut encrypted = None;
+    while let Some(k) = map.next_key::<KeyStr<'de>>()? {
+        if &*k == "reasoningEncryptedContent" {
+            encrypted = map.next_value::<Atom<'de>>()?.into_string();
+        } else {
+            map.next_value::<IgnoredAny>()?;
+        }
+    }
+    Ok(WireReasoningNative(encrypted))
+});
+
 struct PartItem(Option<(Part, Option<TextPhase>)>);
 
 map_visitor!('de, PartItem, PartItem(None), |map| {
@@ -131,6 +147,7 @@ map_visitor!('de, PartItem, PartItem(None), |map| {
     let mut text: Option<String> = None;
     let mut time = Value::Null;
     let mut phase: Option<TextPhase> = None;
+    let mut encrypted: Option<String> = None;
     let mut state: Option<WireToolState<'de>> = None;
 
     while let Some(k) = map.next_key::<KeyStr<'de>>()? {
@@ -141,10 +158,13 @@ map_visitor!('de, PartItem, PartItem(None), |map| {
             "text" => text = map.next_value::<Atom<'de>>()?.into_string(),
             "time" => time = map.next_value::<Value>()?,
             "native" => {
-                if ty.as_deref() == Some("reasoning") || ty.as_deref() == Some("tool") {
+                if ty.as_deref() == Some("tool") {
                     map.next_value::<IgnoredAny>()?;
-                } else {
+                } else if ty.as_deref() == Some("text") {
                     phase = map.next_value::<WirePartNative>()?.0;
+                } else {
+                    // Reasoning (or `type` not yet seen): capture encrypted content only.
+                    encrypted = map.next_value::<WireReasoningNative>()?.0;
                 }
             }
             "state" => {
@@ -164,6 +184,7 @@ map_visitor!('de, PartItem, PartItem(None), |map| {
                 text: text.unwrap_or_default(),
                 started: i(&time["created"]),
                 completed: OptTimestamp::from_option(time["completed"].as_i64()),
+                encrypted: encrypted.filter(|v| !v.is_empty()),
             },
             None,
         )))),

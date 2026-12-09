@@ -284,7 +284,9 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
         .key("settings-models")
         .w_full()
         .gap(12.0)
-        .child(super::models_title::section(s, p));
+        .child(super::models_title::default_section(s, p))
+        .child(super::models_title::section(s, p))
+        .child(super::models_title::exhausted_section(s, p));
     if split.groups.is_empty() && split.free.is_none() {
         let status = if searching {
             tab_no_results(p, "settings-models-empty", &s.settings_pages().search.text)
@@ -570,6 +572,16 @@ fn group<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal, category: &str, 
 
 fn model_row<H: SettingsHost + 'static>(s: &H, p: &Pal, m: &Model) -> El {
     let shown = s.model_visible(m);
+    let mut label = row()
+        .center_y()
+        .gap(6.0)
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .child(text(m.name.clone()).font(NAME_REGULAR).color(p.text).shrink().min_w(0.0).truncate().help_when_truncated(m.name.clone()).help_above());
+    if s.model_exhausted(m) {
+        label = label.child(badge(p, t!("usage.budget.reached").to_owned()));
+    }
     let key = m.key.to_string();
     let press_key = key.clone();
     let layout_key = key.clone();
@@ -587,7 +599,7 @@ fn model_row<H: SettingsHost + 'static>(s: &H, p: &Pal, m: &Model) -> El {
         })
         .on_drag(move |s: &mut H, d: &mut Drag, tx: &mut Tx| paint_model_drag(s, &drag_key, shown, d, tx))
         .on_press(move |s: &mut H, tx: &mut Tx| toggle_model_visibility(s, &press_key, !shown, tx))
-        .child(text(m.name.clone()).font(NAME_REGULAR).color(p.text).grow(1.0).shrink().min_w(0.0).truncate().help_when_truncated(m.name.clone()).help_above())
+        .child(label)
         .child(
             Switch::new(shown)
                 .web()

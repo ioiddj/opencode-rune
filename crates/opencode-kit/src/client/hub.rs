@@ -269,6 +269,34 @@ fn try_coalesce_delta(prev: &mut Incoming, next: &Incoming) -> bool {
         (pm.get_mut("delta"), nm.get("delta"))
     {
         dst.push_str(src);
+        // Latest non-empty encrypted reasoning wins when reasoning deltas coalesce
+        // (`native.reasoningEncryptedContent`, or the top-level spelling).
+        if prev_ty == "session.reasoning.delta" {
+            let enc = nm
+                .get("native")
+                .and_then(|n| n.get("reasoningEncryptedContent"))
+                .or_else(|| nm.get("reasoningEncryptedContent"))
+                .and_then(serde_json::Value::as_str)
+                .filter(|v| !v.is_empty())
+                .map(str::to_owned);
+            if let Some(enc) = enc {
+                match pm.get_mut("native") {
+                    Some(serde_json::Value::Object(map)) => {
+                        map.insert("reasoningEncryptedContent".into(), enc.into());
+                    }
+                    Some(slot) => {
+                        let mut map = serde_json::Map::new();
+                        map.insert("reasoningEncryptedContent".into(), enc.into());
+                        *slot = serde_json::Value::Object(map);
+                    }
+                    None => {
+                        let mut map = serde_json::Map::new();
+                        map.insert("reasoningEncryptedContent".into(), enc.into());
+                        pm.insert("native".into(), serde_json::Value::Object(map));
+                    }
+                }
+            }
+        }
         return true;
     }
     false

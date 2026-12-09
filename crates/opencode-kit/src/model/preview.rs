@@ -558,7 +558,7 @@ fn part(w: &mut W, p: &Part) {
             w.0.push(0);
             w.s(text);
         }
-        Part::Reasoning { text, started, completed } => {
+        Part::Reasoning { text, started, completed, .. } => {
             w.0.push(1);
             w.s(text);
             w.i(*started);
@@ -585,7 +585,7 @@ fn part(w: &mut W, p: &Part) {
 fn read_part(r: &mut R<'_>, version: u8) -> Option<Part> {
     Some(match r.u8()? {
         0 => Part::Text { text: r.s()? },
-        1 => Part::Reasoning { text: r.s()?, started: r.i()?, completed: OptTimestamp::from_option(r.oi()?) },
+        1 => Part::Reasoning { text: r.s()?, started: r.i()?, completed: OptTimestamp::from_option(r.oi()?), encrypted: None },
         2 => {
             let id: Box<str> = r.str_slice()?.into();
             let name = intern_tool_name(r.str_slice()?);

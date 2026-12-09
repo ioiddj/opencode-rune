@@ -367,6 +367,26 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn set_model_visibility(&mut self, key: &str, visible: bool) {
         let _ = (key, visible);
     }
+    fn model_exhausted(&self, _model: &Model) -> bool {
+        false
+    }
+    fn set_exhausted_model_swap(&mut self, on: bool) {
+        let before = self.settings().to_json();
+        self.settings_mut().exhausted_model_swap = on;
+        crate::persist_settings_diff(self.persists(), &before, self.settings());
+    }
+    fn set_exhausted_swap_provider(&mut self, provider: String) {
+        let before = self.settings().to_json();
+        let settings = self.settings_mut();
+        settings.exhausted_swap_provider = provider;
+        settings.exhausted_swap_model.clear();
+        crate::persist_settings_diff(self.persists(), &before, self.settings());
+    }
+    fn set_exhausted_swap_model(&mut self, model: String) {
+        let before = self.settings().to_json();
+        self.settings_mut().exhausted_swap_model = model;
+        crate::persist_settings_diff(self.persists(), &before, self.settings());
+    }
 
     // ── MCP & Extensions ──────────────────────────────────────────────────────────────────────
 
@@ -557,6 +577,9 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn on_server_shell_changed(&mut self, key: &ServerKey) {
         let _ = key;
     }
+    /// Invoked after `SetDefaultModel` saves the server's global default model so the host can
+    /// project it onto the picker catalog immediately.
+    fn on_default_model_changed(&mut self, _key: &ServerKey, _value: &str) {}
 
     // ── Shell navigation, focus, toasts, jobs & overlays ──────────────────────────────────────
 

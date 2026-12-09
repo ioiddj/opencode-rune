@@ -62,7 +62,7 @@ impl<'a> ToolRef<'a> {
 /// One step inside a group, or on its own row.
 #[derive(Debug)]
 pub enum Step<'a> {
-    Thought { msg: &'a str, index: usize, body: &'a str, took_ms: Option<i64>, started: i64 },
+    Thought { msg: &'a str, index: usize, body: &'a str, raw: Option<&'a str>, took_ms: Option<i64>, started: i64 },
     Tool { id: &'a str, name: &'a str, status: &'a ToolStatus, files: &'a [Attachment], payload: &'a ToolPayload },
     /// A synthetic tool call or script error flattened from a Code Mode `execute` part (`opencode#67341`).
     Synthetic(std::rc::Rc<codemode::SyntheticTool>),
@@ -72,9 +72,9 @@ pub enum Step<'a> {
 }
 
 impl<'a> Step<'a> {
-    fn thought(msg: &'a str, index: usize, body: &'a str, started: i64, completed: Option<i64>) -> Self {
+    fn thought(msg: &'a str, index: usize, body: &'a str, raw: Option<&'a str>, started: i64, completed: Option<i64>) -> Self {
         let took_ms = completed.filter(|_| started > 0).map(|c| (c - started).max(0));
-        Step::Thought { msg, index, body, took_ms, started }
+        Step::Thought { msg, index, body, raw, took_ms, started }
     }
 
     /// Tool fields when `self` is either `Step::Tool` or `Step::Synthetic`.
@@ -134,7 +134,7 @@ impl Loc {
         };
         Some(match (a.parts.get(self.part as usize)?, self.kind) {
             (Part::Text { text }, _) => Step::Text { body: text },
-            (Part::Reasoning { text, started, completed }, LocKind::Thought(n)) => Step::thought(&a.id, n as usize, text, *started, completed.get()),
+            (Part::Reasoning { text, started, completed, encrypted }, LocKind::Thought(n)) => Step::thought(&a.id, n as usize, text, encrypted.as_deref(), *started, completed.get()),
             (Part::Tool(t), LocKind::Change(idx)) => {
                 Step::Change { msg: &a.id, script: &t.id, index: idx as usize, file: rules::script_change_summary_at(&t.name, &t.status, t.payload.summary(), idx as usize)?, payload: &t.payload }
             }
@@ -232,7 +232,7 @@ pub(crate) fn step_halted(a: &Assistant) -> bool {
 /// and `trailingThoughts`): its last part since the last `Idle` marker is a thought, with only empty
 /// words or hidden notices/calls after it.
 pub fn ends_in_thought(messages: &[opencode_kit::model::Message], detail: &Detail, executing: bool) -> bool {
-    crate::working::walk_trailing_thoughts(messages, detail, executing, |_, _, _, _| false)
+    crate::working::walk_trailing_thoughts(messages, detail, executing, |_, _, _, _, _| false)
 }
 
 /// A row of thoughts' key: its first thought's, with a deterministic `(session, loc)` fallback.
@@ -404,7 +404,7 @@ pub fn fold_with_flags<'a>(
                         }
                     }
                 }
-                Part::Reasoning { text, started, completed } => {
+                Part::Reasoning { text, started, completed, encrypted } => {
                     let n = thoughts;
                     thoughts += 1;
                     ends_on_thought = live_thinking_shows(detail);
@@ -413,7 +413,7 @@ pub fn fold_with_flags<'a>(
                     }
                     let loc = Loc { entry: mi as u32, part: pi as u32, kind: LocKind::Thought(n as u32) };
                     let msg_stem = if a.id.is_empty() { fallback_step_id(scope, loc) } else { a.id.clone() };
-                    let step = Step::thought(&a.id, n, text, *started, completed.get());
+                    let step = Step::thought(&a.id, n, text, encrypted.as_deref(), *started, completed.get());
                     // The thought the model is writing stands at the end of the turn, even before
                     // its first words (`textShows`, `stepEvent`'s `reasoning`), after the finished
                     // thoughts it follows with nothing between (`projection.ts:568-575`, `before`).

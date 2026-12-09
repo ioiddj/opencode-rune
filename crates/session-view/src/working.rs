@@ -171,7 +171,7 @@ pub(crate) fn walk_trailing_thoughts<'a>(
     messages: &'a [opencode_kit::model::Message],
     detail: &crate::detail::Detail,
     executing: bool,
-    mut keep_going: impl FnMut(&'a str, usize, &'a str, bool) -> bool,
+    mut keep_going: impl FnMut(&'a str, usize, &'a str, Option<&'a str>, bool) -> bool,
 ) -> bool {
     use opencode_kit::model::{Message, NoticeKind, Part};
     let mut saw_live = false;
@@ -189,10 +189,10 @@ pub(crate) fn walk_trailing_thoughts<'a>(
         for part in a.parts.iter().rev() {
             match part {
                 Part::Text { text } if text.trim().is_empty() => {}
-                Part::Reasoning { text, completed, .. } => {
+                Part::Reasoning { text, completed, encrypted, .. } => {
                     let ord = ordinal.get_or_insert_with(|| a.parts.iter().filter(|p| matches!(p, Part::Reasoning { .. })).count());
                     *ord = ord.saturating_sub(1);
-                    if !keep_going(&a.id, *ord, text.as_str(), completed.is_none()) {
+                    if !keep_going(&a.id, *ord, text.as_str(), encrypted.as_deref(), completed.is_none()) {
                         return true;
                     }
                 }
@@ -209,21 +209,21 @@ pub(crate) fn walk_trailing_thoughts<'a>(
 /// Collects the consecutive trailing reasoning parts of the active unended run at the end of
 /// `messages`, matching `turns::ends_in_thought` and `turns::fold_with_flags`.
 pub fn live_thoughts<'a>(messages: &'a [opencode_kit::model::Message], detail: &crate::detail::Detail, executing: bool) -> Option<LiveThoughts<'a>> {
-    let mut found: Vec<(&'a str, usize, &'a str, bool)> = Vec::new();
-    walk_trailing_thoughts(messages, detail, executing, |msg, ord, body, streaming| {
-        found.push((msg, ord, body, streaming));
+    let mut found: Vec<(&'a str, usize, &'a str, Option<&'a str>, bool)> = Vec::new();
+    walk_trailing_thoughts(messages, detail, executing, |msg, ord, body, raw, streaming| {
+        found.push((msg, ord, body, raw, streaming));
         true
     });
     if found.is_empty() {
         return None;
     }
     found.reverse();
-    let has_details = found.iter().any(|(_, _, body, _)| !body.trim().is_empty());
-    let (msg, idx, _, _) = found.iter().copied().find(|(_, _, body, _)| !body.trim().is_empty()).unwrap_or(found[0]);
+    let has_details = found.iter().any(|(_, _, body, _, _)| !body.trim().is_empty());
+    let (msg, idx, _, _, _) = found.iter().copied().find(|(_, _, body, _, _)| !body.trim().is_empty()).unwrap_or(found[0]);
     let parts: Vec<crate::style::ThoughtPart<'a>> = found
         .into_iter()
-        .filter(|(_, _, body, streaming)| !has_details || *streaming || !body.trim().is_empty())
-        .map(|(_, _, body, streaming)| crate::style::ThoughtPart { body, streaming })
+        .filter(|(_, _, body, _, streaming)| !has_details || *streaming || !body.trim().is_empty())
+        .map(|(_, _, body, raw, streaming)| crate::style::ThoughtPart { body, raw, streaming })
         .collect();
     let heading = parts.iter().rev().find_map(|p| reasoning_heading(p.body));
     Some(LiveThoughts { key: format!("r-{msg}-{idx}"), parts, heading, has_details })

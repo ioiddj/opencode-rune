@@ -16,7 +16,7 @@ use crate::pages::extensions;
 use crate::pages::plugin_update;
 use crate::pages::project::Field as ProjectField;
 use crate::pages::project_extensions::{Lsp, SkillPairs, configured_lsps_entries};
-use crate::pages::models_title::extract_global_title_model;
+use crate::pages::models_title::{extract_global_model, extract_global_title_model};
 use crate::pages::servers::global_shell;
 use crate::pages::worktrees::{self, Inspection, Skip, Target};
 
@@ -104,6 +104,14 @@ pub enum SettingsRequest {
         key: ServerKey,
     },
     SetTitleModel {
+        key: ServerKey,
+        value: String,
+        previous: String,
+    },
+    LoadDefaultModel {
+        key: ServerKey,
+    },
+    SetDefaultModel {
         key: ServerKey,
         value: String,
         previous: String,
@@ -218,6 +226,15 @@ pub enum SettingsReply {
         current: Option<String>,
     },
     TitleModelSaved {
+        key: ServerKey,
+        previous: String,
+        failed: Option<WireError>,
+    },
+    DefaultModelLoaded {
+        key: ServerKey,
+        current: Option<String>,
+    },
+    DefaultModelSaved {
         key: ServerKey,
         previous: String,
         failed: Option<WireError>,
@@ -423,6 +440,17 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
             let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
             SettingsReply::TitleModelSaved { key, previous, failed }
         }
+        SettingsRequest::LoadDefaultModel { key } => {
+            let config = srv.get("/api/config").ok();
+            let current = config.as_ref().and_then(Value::as_array).map(|entries| extract_global_model(entries));
+            SettingsReply::DefaultModelLoaded { key, current }
+        }
+        SettingsRequest::SetDefaultModel { key, value, previous } => {
+            let model = if value.is_empty() { Value::Null } else { Value::String(value) };
+            let body = json!({ "model": model });
+            let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
+            SettingsReply::DefaultModelSaved { key, previous, failed }
+        }
         SettingsRequest::InspectWorktree { attempt, directory, project_worktree, active, linked } => {
             let inspection = worktrees::inspect_on_server(srv, &directory, &project_worktree, active.as_deref(), linked);
             SettingsReply::WorktreeInspected { attempt, inspection }
@@ -619,6 +647,23 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
                 tx.instant();
                 host.settings_pages_mut().title_model.values.insert(key, previous);
                 host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+            }
+        }
+        SettingsReply::DefaultModelLoaded { key, current } => {
+            if let Some(current) = current {
+                tx.instant();
+                host.settings_pages_mut().default_model.values.insert(key, current);
+            }
+        }
+        SettingsReply::DefaultModelSaved { key, previous, failed } => {
+            if let Some(e) = failed {
+                tx.instant();
+                host.settings_pages_mut().default_model.values.insert(key, previous);
+                host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+            } else {
+                tx.instant();
+                let current = host.settings_pages().default_model.values.get(&key).cloned().unwrap_or_default();
+                host.on_default_model_changed(&key, &current);
             }
         }
         SettingsReply::WorktreeInspected { attempt, inspection } => {

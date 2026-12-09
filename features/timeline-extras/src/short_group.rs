@@ -10,7 +10,7 @@ use serde_json::json;
 /// still-thinking next step.
 pub fn messages() -> Vec<Message> {
     let parts = vec![
-        Part::Reasoning { text: "Reading the capture first.".into(), started: 0, completed: Some(15_000).into() },
+        Part::Reasoning { text: "Reading the capture first.".into(), started: 0, completed: Some(15_000).into(), encrypted: None },
         Part::tool(
             "call_zzshort",
             "shell",
@@ -26,7 +26,7 @@ pub fn messages() -> Vec<Message> {
     for (k, w) in ["weird animations", "when pasting", "and then it coming in", "with truncated item...", "bad"].iter().enumerate() {
         out.push(Message::User { id: format!("msg_zzshort2{k}"), text: (*w).into() });
     }
-    let thinking = vec![Part::Reasoning { text: "Looking".into(), started: 0, completed: None.into() }];
+    let thinking = vec![Part::Reasoning { text: "Looking".into(), started: 0, completed: None.into(), encrypted: None }];
     out.push(Message::Assistant(Assistant { id: "msg_zzshort3".into(), parts: thinking.into(), ..Default::default() }));
     out
 }

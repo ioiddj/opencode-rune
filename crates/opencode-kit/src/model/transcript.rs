@@ -170,12 +170,16 @@ impl Transcript {
                                 }
                                 false
                             }
-                            Part::Reasoning { text: f, completed: f_done, .. } => {
+                            Part::Reasoning { text: f, completed: f_done, encrypted: f_enc, .. } => {
                                 let ord = reasoning_ord;
                                 reasoning_ord += 1;
-                                if let Some(Part::Reasoning { text: o, completed: o_done, .. }) = shown && o.starts_with(f.as_str()) {
+                                if let Some(Part::Reasoning { text: o, completed: o_done, encrypted: o_enc, .. }) = shown && o.starts_with(f.as_str()) {
                                     if both_open && f_done.is_none() && o_done.is_none() { keep_streaming.push((false, ord)); }
-                                    if o.len() > f.len() { *f = o.clone(); return true; }
+                                    let mut changed = false;
+                                    if o.len() > f.len() { *f = o.clone(); changed = true; }
+                                    // Latest non-empty encrypted wins across live/page copies.
+                                    if f_enc.is_none() && o_enc.is_some() { *f_enc = o_enc.clone(); changed = true; }
+                                    return changed;
                                 }
                                 false
                             }
@@ -455,7 +459,7 @@ impl Transcript {
                 let part = if is_text {
                     Part::Text { text: String::new() }
                 } else {
-                    Part::Reasoning { text: String::new(), started: now, completed: OptTimestamp::NONE }
+                    Part::Reasoning { text: String::new(), started: now, completed: OptTimestamp::NONE, encrypted: None }
                 };
                 let at = slot(&a.parts, is_text, ordinal);
                 let idx = at.unwrap_or(a.parts.len());
@@ -506,7 +510,7 @@ impl Transcript {
                         let part = if want_text {
                             Part::Text { text: delta.to_owned() }
                         } else {
-                            Part::Reasoning { text: delta.to_owned(), started: now, completed: OptTimestamp::NONE }
+                            Part::Reasoning { text: delta.to_owned(), started: now, completed: OptTimestamp::NONE, encrypted: None }
                         };
                         a.push_part(part);
                     }
@@ -530,9 +534,12 @@ impl Transcript {
                         }
                     }
                     Some((k, Part::Reasoning { .. })) => {
-                        a.parts.update(k, |part| if let Part::Reasoning { text, completed, .. } = part {
+                        a.parts.update(k, |part| if let Part::Reasoning { text, completed, encrypted, .. } = part {
                             if let Some(f) = full { *text = f; } else { super::shrink_string_slack(text); }
                             *completed = OptTimestamp::some(now);
+                            if let Some(enc) = d["native"]["reasoningEncryptedContent"].as_str().filter(|v| !v.is_empty()) {
+                                *encrypted = Some(enc.to_owned());
+                            }
                         });
                     }
                     _ => {
@@ -541,7 +548,7 @@ impl Transcript {
                         let part = if want_text {
                             Part::Text { text: f }
                         } else {
-                            Part::Reasoning { text: f, started: now, completed: OptTimestamp::some(now) }
+                            Part::Reasoning { text: f, started: now, completed: OptTimestamp::some(now), encrypted: d["native"]["reasoningEncryptedContent"].as_str().filter(|v| !v.is_empty()).map(str::to_owned) }
                         };
                         a.push_part(part);
                         if want_text && let Some(phase) = super::TextPhase::parse(&d["native"]["phase"]) {
@@ -738,7 +745,7 @@ fn assistant_eq(a: &Assistant, b: &Assistant) -> bool {
 fn part_eq(a: &Part, b: &Part) -> bool {
     match (a, b) {
         (Part::Text { text: x }, Part::Text { text: y }) => x == y,
-        (Part::Reasoning { text: xt, started: xs, completed: xc }, Part::Reasoning { text: yt, started: ys, completed: yc }) => xt == yt && xs == ys && xc == yc,
+        (Part::Reasoning { text: xt, started: xs, completed: xc, encrypted: xe }, Part::Reasoning { text: yt, started: ys, completed: yc, encrypted: ye }) => xt == yt && xs == ys && xc == yc && xe == ye,
         (Part::Tool(x), Part::Tool(y)) => {
             x.id == y.id && x.name == y.name && x.status == y.status && x.files() == y.files() && x.payload == y.payload
         }

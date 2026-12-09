@@ -176,6 +176,8 @@ pub struct State {
     pub models_reveal: models::Reveal,
     /// Per-server cached global `agents.title.model` (`opencode#67747`).
     pub title_model: models_title::State,
+    /// Per-server cached global `model` default (Settings > Models).
+    pub default_model: models_title::State,
     /// Active drag-to-toggle paint state on Settings > Models (`opencode#67754`).
     pub models_paint: opencode_ui::model_paint::PaintTracker,
 
@@ -269,6 +271,7 @@ pub fn show_page(host: &mut dyn SettingsHost, page: Page) {
         Page::Models => {
             host.sync_catalogs(None);
             models_title::load(host);
+            models_title::load_default(host);
         }
         Page::Extensions => {
             extensions::load(host);

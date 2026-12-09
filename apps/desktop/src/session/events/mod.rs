@@ -16,7 +16,10 @@ use crate::{App, Route, Source, pickers, servers};
 
 mod child_summary;
 mod edits;
+pub mod claims;
 pub mod incoming;
+
+pub(crate) use claims::Claim;
 mod invalidate;
 pub mod stream;
 mod text_block;
@@ -64,25 +67,6 @@ pub struct StreamEvent {
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub notice: Cell<Claim>,
     pub sound: Cell<Claim>,
-}
-
-/// Whether a window already took what an event calls for once (a notification, a sound). Each
-/// window with the session's tab decides; the first to decide yes takes it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Claim {
-    #[default]
-    Open,
-    Taken,
-}
-
-impl Claim {
-    /// `want`: this window would post it. The next state, and whether this window does.
-    pub fn step(self, want: bool) -> (Claim, bool) {
-        match (self, want) {
-            (Claim::Open, true) => (Claim::Taken, true),
-            (state, _) => (state, false),
-        }
-    }
 }
 
 impl StreamEvent {
@@ -340,6 +324,7 @@ impl App {
             let has_gap = self.kernel.slots.untracked(&STREAM_GAPS).0.contains_key(&sid);
             let is_running = rune::Tracked::untracked(&self.running).contains(&sid);
             let gaps_slot = &mut self.kernel.slots;
+            let retain_encrypted = self.settings.retain_encrypted_reasoning;
             if let Some(((applied, reread), child_summary)) = self.transcript_edits.edit_event(&mut self.transcripts, &sid, ty, data, is_running, |t| {
                 let (dirty, reread) = if has_gap {
                     let gaps = gaps_slot.get_mut(&STREAM_GAPS);
@@ -350,6 +335,24 @@ impl App {
                 } else {
                     (t.apply_from(ty, data, now), false)
                 };
+                if !retain_encrypted {
+                    let mid = data["assistantMessageID"].as_str().unwrap_or("");
+                    if !mid.is_empty() {
+                        for m in t.messages.iter_mut().filter(|m| m.id() == mid) {
+                            if let opencode_kit::model::Message::Assistant(a) = m {
+                                a.parts.update_each(|_, part| {
+                                    if let opencode_kit::model::Part::Reasoning { encrypted, .. } = part
+                                        && encrypted.is_some()
+                                    {
+                                        *encrypted = None;
+                                        return true;
+                                    }
+                                    false
+                                });
+                            }
+                        }
+                    }
+                }
                 (dirty, (dirty.is_some(), reread))
             }) {
                 (done.transcript, done.child_summary) = (applied, child_summary);

@@ -563,6 +563,9 @@ impl crate::App {
         let id = &page.key.id;
         let stale = self.page_key(id).updated > page.key.updated;
         let mut messages = owned.unwrap_or_else(|| page.messages.clone());
+        if !self.settings.retain_encrypted_reasoning {
+            crate::session::events::incoming::strip_encrypted_reasoning(&mut messages);
+        }
         let raw_len = messages.len();
         let added = messages.iter().filter(|m| !self.transcripts.get(id).is_some_and(|t| t.contains_id(m.id()))).count();
         let cold = self.launch.cold_transcripts.contains_key(id);

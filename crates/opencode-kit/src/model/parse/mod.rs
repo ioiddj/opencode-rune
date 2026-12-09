@@ -70,6 +70,7 @@ fn parse_part(c: &Value) -> Option<Part> {
             text: s(&c["text"]),
             started: i(&c["time"]["created"]),
             completed: OptTimestamp::from_option(c["time"]["completed"].as_i64()),
+            encrypted: c["native"]["reasoningEncryptedContent"].as_str().filter(|v| !v.is_empty()).map(str::to_owned),
         },
         "tool" => {
             let name = c["name"].as_str().unwrap_or("");

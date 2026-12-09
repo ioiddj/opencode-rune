@@ -288,7 +288,7 @@ fn detail_part_hash(p: &Part) -> u64 {
             }
             (t.payload.summary().input.input_hash, t.payload.summary().metadata_hash).hash(&mut h);
         }
-        Part::Reasoning { text, started, completed } => (1u8, text, started, completed).hash(&mut h),
+        Part::Reasoning { text, started, completed, encrypted } => (1u8, text, started, completed, encrypted).hash(&mut h),
         Part::Text { text } => (2u8, text).hash(&mut h),
     }
     h.finish()
@@ -442,7 +442,7 @@ fn message_hash(m: &Message, trailing_from: Option<usize>) -> u64 {
                     )
                         .hash(&mut h);
                 }
-                Part::Reasoning { text, started, completed } => (1u8, text, started, completed).hash(&mut h),
+                Part::Reasoning { text, started, completed, encrypted } => (1u8, text, started, completed, encrypted).hash(&mut h),
                 Part::Text { text } => {
                     let trailing = trailing_from.is_some_and(|from| pi >= from)
                         && a.text_phase(pi) != Some(TextPhase::Commentary);

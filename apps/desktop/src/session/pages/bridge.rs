@@ -120,7 +120,10 @@ impl App {
         let id = page.key.id.clone();
         match &page.read_of {
             ReadOf::One => {
-                let messages = owned.unwrap_or_else(|| page.messages.clone());
+                let mut messages = owned.unwrap_or_else(|| page.messages.clone());
+                if !self.settings.retain_encrypted_reasoning {
+                    crate::session::events::incoming::strip_encrypted_reasoning(&mut messages);
+                }
                 self.transcript_edits.edit(&mut self.transcripts, &id, |t| {
                     let from = t.merge_from(messages);
                     ((from != usize::MAX).then_some(from), ())
@@ -130,6 +133,9 @@ impl App {
                 self.pages.cursor_recovered.remove(&id);
                 let Some(held) = self.pages.remove_bridge(&id) else { return };
                 let mut messages = owned.unwrap_or_else(|| page.messages.clone());
+                if !self.settings.retain_encrypted_reasoning {
+                    crate::session::events::incoming::strip_encrypted_reasoning(&mut messages);
+                }
                 messages.extend(held.messages);
                 let meets = self.transcripts.get(&id).is_none_or(|t| !apart(t, &messages));
                 self.step_bridge(Some(&held.bridge), held.newest, messages, BridgeEvent::Landed { meets, cursor: page.cursor.clone() }, tx);

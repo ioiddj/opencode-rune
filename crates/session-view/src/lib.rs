@@ -544,6 +544,10 @@ pub trait TimelineHost: Sized + 'static {
     fn timeline_detail(&self) -> detail::Detail {
         detail::Detail::default()
     }
+    /// Show retained encrypted reasoning raw under a thought (`show_raw_reasoning`).
+    fn show_raw_reasoning(&self) -> bool {
+        false
+    }
     /// Settings › Preferences › Changed files: a finished turn lists the files it changed.
     fn turn_diffs(&self) -> bool {
         false

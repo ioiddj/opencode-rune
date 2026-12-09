@@ -52,6 +52,9 @@ impl session_view::TimelineHost for App {
     fn timeline_detail(&self) -> session_view::detail::Detail {
         self.settings.timeline_detail
     }
+    fn show_raw_reasoning(&self) -> bool {
+        self.settings.show_raw_reasoning
+    }
     fn code_block_lang(&self, language: &str) -> bool {
         plugin_host::surfaces::code_block_lang(self, language)
     }

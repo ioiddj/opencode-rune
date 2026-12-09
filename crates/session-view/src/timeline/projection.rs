@@ -672,7 +672,7 @@ fn shape(m: &Message, detail: &crate::detail::Detail, script_diffs: bool, flatte
                         }
                     }
                 }
-                Part::Reasoning { text, started, completed } => (1u8, text.trim().is_empty(), started, completed).hash(h),
+                Part::Reasoning { text, started, completed, encrypted } => (1u8, text.trim().is_empty(), started, completed, encrypted).hash(h),
                 Part::Tool(t) => {
                     let (id, name, status, payload, files) = (&*t.id, t.name.as_str(), &t.status, &t.payload, t.files());
                     let sum = payload.summary();

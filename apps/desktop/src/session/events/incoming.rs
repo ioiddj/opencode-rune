@@ -301,6 +301,10 @@ fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             let echoes = &mut s.composer_ext.attach.echoes;
             let has_gap = s.kernel.slots.untracked(&crate::events::STREAM_GAPS).0.contains_key(&session);
             let gaps_slot = &mut s.kernel.slots;
+            let mut messages = messages;
+            if !s.settings.retain_encrypted_reasoning {
+                strip_encrypted_reasoning(&mut messages);
+            }
             let (first, delivered) = s.transcript_edits.edit_or_insert(&mut s.transcripts, &session, |t, first| {
                 let before_reconcile = t.messages.len();
                 attachments::reconcile(echoes, t, &messages);
@@ -596,4 +600,23 @@ fn apply_pending_kind(s: &mut App, session: &str, directory: Option<&str>, epoch
         changed |= s.add_pending(p);
     }
     changed
+}
+
+/// Ingestion strip for retained encrypted reasoning: with `retain_encrypted_reasoning` off
+/// (the default) the client's transcript never holds `native.reasoningEncryptedContent`,
+/// exactly as before this setting existed. The server still replays its own stored copy to
+/// providers regardless; this only governs the client's copy.
+pub(crate) fn strip_encrypted_reasoning(messages: &mut [opencode_kit::model::Message]) {
+    for m in messages.iter_mut() {
+        let opencode_kit::model::Message::Assistant(a) = m else { continue };
+        a.parts.update_each(|_, part| {
+            if let opencode_kit::model::Part::Reasoning { encrypted, .. } = part
+                && encrypted.is_some()
+            {
+                *encrypted = None;
+                return true;
+            }
+            false
+        });
+    }
 }

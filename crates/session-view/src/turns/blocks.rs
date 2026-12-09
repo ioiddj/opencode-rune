@@ -137,7 +137,7 @@ pub(super) fn thoughts_in_row<S: TimelineHost>(s: &S, p: &Pal, steps: &[Step], l
     let parts: Vec<ThoughtPart> = steps
         .iter()
         .filter_map(|st| match st {
-            Step::Thought { body, took_ms, .. } => Some(ThoughtPart { body, streaming: live && took_ms.is_none() }),
+            Step::Thought { body, raw, took_ms, .. } => Some(ThoughtPart { body, raw: *raw, streaming: live && took_ms.is_none() }),
             _ => None,
         })
         .collect();

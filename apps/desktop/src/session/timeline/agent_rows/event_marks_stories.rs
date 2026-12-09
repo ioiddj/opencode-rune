@@ -403,6 +403,7 @@ fn lifecycle_and_rhythm(s: &mut App, parent: &str) -> (Vec<Part>, Vec<NoticeKind
             text: "**Reaching milestone on sidebar preview**\n\nChecking the remaining queue before starting the release cut.".into(),
             started: base - 18_000,
             completed: Some(base - 15_000).into(),
+            encrypted: None,
         },
         text("**#1219** passed its third review with nothing left to change (`4fd03ba`), 4 builds left."),
         sub(31, "general", "Trace reconnect backoff timers", ToolStatus::Completed, json!({ "sessionID": child(31), "status": "running" })),

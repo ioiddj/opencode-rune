@@ -99,6 +99,7 @@ fn setup_silent(s: &mut App, id: &str) {
                     text: SILENT_TASK_TEXT.into(),
                     started: 1_000,
                     completed: Some(1_500).into(),
+                    encrypted: None,
                 },
                 Part::tool(
                     "call_think_sub",
@@ -126,6 +127,7 @@ fn setup_silent(s: &mut App, id: &str) {
                 text: SILENT_OBSERVATION_TEXT.into(),
                 started: 2_000,
                 completed: Some(2_400).into(),
+                encrypted: None,
             }]
             .into(),
             ..Default::default()
@@ -204,6 +206,7 @@ fn setup_above_prompt(s: &mut App, id: &str) {
                     text: GUARDRAIL_THOUGHT_TEXT.into(),
                     started: 1_000,
                     completed: Some(4_000).into(),
+                    encrypted: None,
                 },
                 Part::tool(
                     "call_think_guard",
@@ -235,6 +238,7 @@ fn setup_above_prompt(s: &mut App, id: &str) {
                 text: RELEASE_THOUGHT_TEXT.into(),
                 started: 5_000,
                 completed: Some(16_000).into(),
+                encrypted: None,
             }]
             .into(),
             ..Default::default()
@@ -270,6 +274,7 @@ fn setup_live_subagents(s: &mut App, id: &str) {
                     text: FLEET_THOUGHT_TEXT.into(),
                     started: 1_000,
                     completed: Some(12_000).into(),
+                    encrypted: None,
                 },
                 subagent_part("call_think_sub1", "ses_zzthink_sub1", "Audit crate boundaries"),
             ]
@@ -324,6 +329,7 @@ fn setup_stuck_above_prompt(s: &mut App, id: &str) {
                 text: TALL_STUCK_THOUGHT.into(),
                 started: 5_000,
                 completed: Some(16_000).into(),
+                encrypted: None,
             }]
             .into(),
             ..Default::default()
@@ -386,6 +392,7 @@ fn setup(s: &mut App) {
                 text: if *s.fixture_run.variant == 1 { SHORT_REASONING_TEXT } else { REASONING_TEXT }.into(),
                 started: 1_000,
                 completed: None.into(),
+                encrypted: None,
             },
         ];
         t.messages.push(Message::Assistant(Assistant {

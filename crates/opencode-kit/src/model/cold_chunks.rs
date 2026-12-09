@@ -557,7 +557,7 @@ fn read_assistant(r: &mut R<'_>) -> Option<Assistant> {
 fn write_part(w: &mut W, p: &Part) {
     match p {
         Part::Text { text } => { w.push(0); w.s(text); }
-        Part::Reasoning { text, started, completed } => { w.push(1); w.s(text); w.i(*started); w.oi(completed.get()); }
+        Part::Reasoning { text, started, completed, .. } => { w.push(1); w.s(text); w.i(*started); w.oi(completed.get()); }
         Part::Tool(tool) => {
             let ToolPart { id, name, payload, files, status } = &**tool;
             w.push(2); w.s(id); w.s(name);
@@ -570,7 +570,7 @@ fn write_part(w: &mut W, p: &Part) {
 fn read_part(r: &mut R<'_>) -> Option<Part> {
     Some(match r.u8()? {
         0 => Part::Text { text: r.s()? },
-        1 => Part::Reasoning { text: r.s()?, started: r.i()?, completed: OptTimestamp::from_option(r.oi()?) },
+        1 => Part::Reasoning { text: r.s()?, started: r.i()?, completed: OptTimestamp::from_option(r.oi()?), encrypted: None },
         2 => {
             let id: Box<str> = r.str_slice()?.into();
             let name = intern_tool_name(r.str_slice()?);

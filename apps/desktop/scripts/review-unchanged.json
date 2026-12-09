@@ -1,0 +1,7 @@
+{"events":[
+ {"t":0.4,"type":"key","name":"r","ctrl":true,"alt":true,"wait_s":2.0},
+ {"t":2.4,"type":"tap","key":"review-filter","wait_s":2.0},
+ {"t":3.4,"type":"type","text":"cargo","every":0.08},
+ {"t":4.6,"type":"tap","key":"ff:Cargo.toml","wait_s":3.0},
+ {"t":7.5,"type":"mark","name":"end"}
+]}

@@ -5,36 +5,22 @@
 pub mod find;
 pub mod highlight;
 pub mod state;
+mod chrome;
+
+use chrome::{caret_line_col, el_button, line_start, scroll_caret_into_view};
 
 use std::rc::Rc;
 
 use opencode_ui::keymap::Bind;
 use opencode_ui::palette::Pal;
-use rune::{col, row, text, text_input, Color, El, Key, KeyEvent, Tx};
+use rune::{col, row, text, text_input, Color, El, Key, KeyEvent, ScrollSpec, Tx};
+use rune_kit::ScrollBar;
 
 use crate::CodeLook;
 
 pub use find::Find;
 pub use highlight::{completion_prefix, completions, highlight, highlight_with};
 pub use state::{step, word_at_caret, BufferEvent, BufferState, Diagnostic, EditorState, Severity};
-
-fn caret_line_col(text: &str, caret: usize) -> (usize, usize) {
-    let before = &text[..caret.min(text.len())];
-    let line = before.matches('\n').count() + 1;
-    let col = before
-        .rsplit('\n')
-        .next()
-        .map(|s| s.chars().count() + 1)
-        .unwrap_or(1);
-    (line, col)
-}
-
-fn line_start(text: &str, line: usize) -> usize {
-    let mut starts = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1));
-    starts
-        .nth(line.saturating_sub(1).min(text.matches('\n').count()))
-        .unwrap_or(0)
-}
 
 type Get<S> = Rc<dyn Fn(&S) -> &EditorState>;
 type GetMut<S> = Rc<dyn Fn(&mut S) -> &mut EditorState>;
@@ -94,17 +80,40 @@ impl<S: 'static> CodeEditor<S> {
         let look = CodeLook::new(p);
         let pal = *p;
         let st = (self.get)(s);
+        // Scroll like the file viewer: seeded viewport/rows geometry, 8px gutter reserved
+        // only while the buffer overflows, both layout callbacks flipping a rebuild only
+        // when overflow state actually changes.
+        let scroll_key = format!("{}-scroll", self.key);
+        let rows_key = format!("{scroll_key}/editor-body");
+        if st.scroll.needs_seed() {
+            st.scroll.seed_from_layout(&scroll_key, &rows_key);
+        }
+        let bar = crate::scroll_bar(p);
+        let pad_r = if st.scroll.v_overflows() { bar.strip() } else { 0.0 };
+        st.scroll.begin_build(0.0, pad_r, st.scroll.v_overflows(), false);
+        let view_get = self.get.clone();
+        let view_mut = self.get_mut.clone();
+        let rows_get = self.get.clone();
+        let rows_mut = self.get_mut.clone();
         let line_count = st.edit.text.split('\n').count().max(1);
         let digits = line_count.to_string().len() as u32;
-        let gutter = col()
-            .key("editor-gutter")
-            .w(look.number_w(digits))
-            .shrink()
-            .children((1..=line_count).map(|n| {
-                row()
-                    .h(crate::LINE_H)
-                    .child(text(n.to_string()).font(look.mono_small).color(look.faint))
-            }));
+        // Memoized by line count: the gutter is identical for every rebuild at the same
+        // count, so keystrokes do not rebuild O(lines) of row elements each frame.
+        let gutter = rune::memo(
+            "editor-gutter",
+            (p.theme, p.generation, p.dark, line_count, digits),
+            || {
+                col()
+                    .key("editor-gutter")
+                    .w(look.number_w(digits))
+                    .shrink()
+                    .children((1..=line_count).map(|n| {
+                        row()
+                            .h(crate::LINE_H)
+                            .child(text(n.to_string()).font(look.mono_small).color(look.faint))
+                    }))
+            },
+        );
 
         let toolbar = {
             let mut t = row().key("editor-toolbar").h(28.0).gap(6.0).center_y();
@@ -244,20 +253,24 @@ impl<S: 'static> CodeEditor<S> {
                         }),
                 )
                 .child(text(count).font(look.mono_small).color(look.faint))
-                .child(el_button(p, "editor-find-prev", "<", false).on_press(
+                .child(el_button(p, "editor-find-prev", "<", false).on_press({
+                    let scroll_key = scroll_key.clone();
                     move |s: &mut S, tx: &mut Tx| {
                         let st = (gm_prev)(s);
                         st.find.prev(&mut st.edit);
+                        scroll_caret_into_view(st, tx, &scroll_key);
                         tx.instant();
-                    },
-                ))
-                .child(el_button(p, "editor-find-next", ">", false).on_press(
+                    }
+                }))
+                .child(el_button(p, "editor-find-next", ">", false).on_press({
+                    let scroll_key = scroll_key.clone();
                     move |s: &mut S, tx: &mut Tx| {
                         let st = (gm_next)(s);
                         st.find.next(&mut st.edit);
+                        scroll_caret_into_view(st, tx, &scroll_key);
                         tx.instant();
-                    },
-                ))
+                    }
+                }))
                 .child(
                     el_button(p, "editor-find-regex", ".*", regex).on_press(toggle(gm_regex, 0)),
                 )
@@ -333,6 +346,7 @@ impl<S: 'static> CodeEditor<S> {
         let goto_row = st.goto_open.then(|| {
             let gm_goto = self.get_mut.clone();
             let gm_key = self.get_mut.clone();
+            let scroll_key_goto = scroll_key.clone();
             row()
                 .key("editor-goto")
                 .h(32.0)
@@ -358,6 +372,7 @@ impl<S: 'static> CodeEditor<S> {
                             }
                             if ev.key == Key::Enter {
                                 goto_line(st);
+                                scroll_caret_into_view(st, tx, &scroll_key_goto);
                                 st.goto_open = false;
                                 tx.focus("editor-input", true);
                                 tx.instant();
@@ -389,8 +404,17 @@ impl<S: 'static> CodeEditor<S> {
             highlight_with(&mut shown, st.lang(), &look, &st.diagnostics);
             &shown
         };
+        let wheel_key = scroll_key.clone();
+        let scroll_key_key = scroll_key.clone();
         let input = text_input(view_edit, look.mono)
             .key("editor-input")
+            // The textbox's own wheel handling moves the caret; the editor scrolls its
+            // container instead (gutter and text travel together), so forward every wheel
+            // over the buffer to the scroll viewport by key.
+            .on_wheel(move |_: &mut S, _: rune::WheelEvent, tx: &mut Tx| {
+                tx.forward_wheel_to(wheel_key.clone());
+                true
+            })
             .label("Code editor")
             .grow(1.0)
             .shrink()
@@ -402,7 +426,9 @@ impl<S: 'static> CodeEditor<S> {
                 let st = (gm_change)(s);
                 let text = st.edit.text.clone();
                 st.buffer = step(&st.buffer, &st.baseline, &text, BufferEvent::Edited).0;
-                st.find.scan(&text);
+                if st.find.open {
+                    st.find.scan(&text);
+                }
                 st.rehighlight(&CodeLook::new(&pal));
                 tx.instant();
             })
@@ -434,11 +460,29 @@ impl<S: 'static> CodeEditor<S> {
                         None => return false,
                     }
                 }
-                editor_key((gm_key)(s), ev, tx)
+                let handled = editor_key((gm_key)(s), ev, tx);
+                if handled && (Bind::FindNext.matches_tx(ev, tx) || Bind::FindPrev.matches_tx(ev, tx)) {
+                    let st = (gm_key)(s);
+                    scroll_caret_into_view(st, tx, &scroll_key_key);
+                }
+                handled
             });
 
         let completions_row = {
-            let items: Vec<El> = completions(&st.edit)
+            let completions_now = {
+                let (_, prefix) = completion_prefix(&st.edit);
+                let caret = st.edit.range().1.min(st.edit.text.len());
+                let mut cache = st.completions_cache.borrow_mut();
+                match &*cache {
+                    Some((p, l, c, words)) if *p == prefix && *l == st.edit.text.len() && *c == caret => words.clone(),
+                    _ => {
+                        let words = completions(&st.edit);
+                        *cache = Some((prefix, st.edit.text.len(), caret, words.clone()));
+                        words
+                    }
+                }
+            };
+            let items: Vec<El> = completions_now
                 .into_iter()
                 .enumerate()
                 .map(|(i, word)| {
@@ -558,12 +602,39 @@ impl<S: 'static> CodeEditor<S> {
                     .child(text(h.clone()).font(look.mono_small).color(look.faint))
             }))
             .child(
-                row()
-                    .key("editor-body")
+                col()
+                    .key(scroll_key)
+                    .w_full()
                     .grow(1.0)
                     .min_h(0.0)
-                    .child(gutter)
-                    .child(input),
+                    .on_layout_tx(move |s: &mut S, r, tx| {
+                        let st = (view_get)(s);
+                        if st.scroll.on_view_layout(r[2], r[3], false) {
+                            let _ = (view_mut)(s);
+                            tx.instant();
+                        } else {
+                            tx.live_only();
+                        }
+                    })
+                    .scroll(ScrollSpec { stick_bottom: false })
+                    .child(
+                        row()
+                            .key("editor-body")
+                            .w_full()
+                            .pr(pad_r)
+                            .on_layout_tx(move |s: &mut S, r, tx| {
+                                let st = (rows_get)(s);
+                                if st.scroll.on_rows_layout(r[2], r[3], false) {
+                                    let _ = (rows_mut)(s);
+                                    tx.instant();
+                                } else {
+                                    tx.live_only();
+                                }
+                            })
+                            .child(gutter)
+                            .child(input),
+                    )
+                    .scroll_bar_styled(bar),
             )
             .children(completions_row)
             .child(status)
@@ -609,24 +680,6 @@ fn do_lint<S: 'static>(s: &mut S, get_mut: &GetMut<S>, lint: &Lint<S>, tx: &mut 
         Err(e) => get_mut(s).hint = Some(e),
     }
     tx.instant();
-}
-
-fn el_button(p: &Pal, key: &'static str, label: &'static str, on: bool) -> El {
-    rune::el()
-        .key(key)
-        .role("button")
-        .label_static(label)
-        .h(24.0)
-        .px(8.0)
-        .radius(6.0)
-        .center()
-        .fill(if on { p.row_active } else { Color::TRANSPARENT })
-        .hover(p.hover)
-        .child(
-            text(label)
-                .font(rune::TextStyle::new(11.5, 440.0))
-                .color(if on { p.text } else { p.faint }),
-        )
 }
 
 fn chip_button(p: &Pal, i: usize, label: &str) -> El {

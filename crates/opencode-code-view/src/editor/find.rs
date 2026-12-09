@@ -20,6 +20,9 @@ pub struct Find {
     pub matches: Vec<Range<usize>>,
     pub index: usize,
     pub error: Option<String>,
+    /// Last compiled regex for `(pattern, case_sensitive, whole_word)`; rescans reuse it
+    /// instead of recompiling the pattern on every keystroke.
+    regex_cache: Option<(String, bool, bool, regex::Regex)>,
 }
 
 impl Default for Find {
@@ -36,6 +39,7 @@ impl Default for Find {
             matches: Vec::new(),
             index: 0,
             error: None,
+            regex_cache: None,
         }
     }
 }
@@ -120,13 +124,27 @@ impl Find {
     pub fn scan(&mut self, text: &str) {
         self.matches.clear();
         self.error = None;
-        match collect(
-            text,
-            self.query.text.as_str(),
-            self.regex,
-            self.case_sensitive,
-            self.whole_word,
-        ) {
+        let result = if self.regex && !self.query.text.is_empty() {
+            let pattern = regex_pattern(&self.query.text, self.case_sensitive, self.whole_word);
+            let hit = matches!(&self.regex_cache, Some((p, c, w, _)) if *p == pattern && *c == self.case_sensitive && *w == self.whole_word);
+            if !hit {
+                match regex::Regex::new(&pattern) {
+                    Ok(re) => self.regex_cache = Some((pattern, self.case_sensitive, self.whole_word, re)),
+                    Err(e) => {
+                        self.error = Some(e.to_string());
+                        self.index = 0;
+                        return;
+                    }
+                }
+            }
+            match &self.regex_cache {
+                Some((_, _, _, re)) => Ok(re.find_iter(text).map(|m| m.range()).collect()),
+                None => Ok(Vec::new()),
+            }
+        } else {
+            collect(text, &self.query.text, false, self.case_sensitive, self.whole_word)
+        };
+        match result {
             Ok(m) => self.matches = m,
             Err(e) => {
                 self.error = Some(e);

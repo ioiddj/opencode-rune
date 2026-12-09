@@ -137,6 +137,10 @@ pub struct EditorState {
     pub hint: Option<String>,
     /// Whether the buffer's inline colour marks were built for its current text.
     seeded: std::cell::Cell<bool>,
+    /// Last completions word list keyed by `(prefix, text_len, caret)`; the scan is whole-text.
+    pub completions_cache: std::cell::RefCell<Option<(String, usize, usize, Vec<String>)>>,
+    /// Viewport/rows geometry for the editor's scroll container (see `crate::ScrollMetrics`).
+    pub(crate) scroll: crate::ScrollMetrics,
 }
 
 impl Default for EditorState {
@@ -152,6 +156,8 @@ impl Default for EditorState {
             goto_open: false,
             hint: None,
             seeded: std::cell::Cell::new(false),
+            completions_cache: std::cell::RefCell::new(None),
+            scroll: Default::default(),
         }
     }
 }

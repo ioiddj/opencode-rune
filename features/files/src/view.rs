@@ -281,10 +281,10 @@ pub fn workspace_tree_view<H: FilesHost + 'static>(
                     .position_in_set(i + 1, count)
                     .on_press(move |s: &mut H, tx: &mut Tx| {
                         on_tree_row_press(s, &id_click, is_dir, tx);
-                        if !is_dir {
-                            if let Some(cb) = &pick_row {
-                                cb(s, tx, &id_click);
-                            }
+                        if !is_dir
+                            && let Some(cb) = &pick_row
+                        {
+                            cb(s, tx, &id_click);
                         }
                     });
                 if !is_dir {

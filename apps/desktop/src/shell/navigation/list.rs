@@ -442,6 +442,10 @@ pub fn view(s: &App, p: &Pal) -> El {
             .w_full()
             .shrink()
             .min_h(0.0)
+            // Auto height (before any drag commits one) sizes to the rows but never past
+            // the drag's own max: unbounded, the shelf outgrew the window and its rows
+            // painted past the bottom edge instead of scrolling inside it.
+            .max_h(SHELF_MAX)
             .pt(6.0)
             .border_sides([0.5, 0.0, 0.0, 0.0], p.border_muted)
             .gap(4.0)
@@ -462,8 +466,11 @@ pub fn view(s: &App, p: &Pal) -> El {
                     .center_y()
                     .child(text(label).font(SECTION_HEAD).color(p.muted)),
             )
+            // Viewport mirrors the main scroller's (line 426): grow+shrink+min_h(0) so it
+            // takes the shelf's height (committed, dragged, or pane-shrunk) and scrolls
+            // internally. Without grow it sized to the rows and painted past the shelf.
             .child(opencode_ui::scroller::scroller(SHELF_SCROLL_KEY).hidden(
-                col().w_full().shrink().min_h(0.0),
+                col().w_full().grow(1.0).shrink().min_h(0.0),
                 rows,
             ))
             // The full 8pt top edge is the resize handle (`resize-handle.css:68` row-resize),

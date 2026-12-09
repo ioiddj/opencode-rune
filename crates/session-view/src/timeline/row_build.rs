@@ -127,7 +127,13 @@ impl RowSpec {
         let k = s.knobs();
         let fade = ctx.fade;
         let find_ver = cache.map_or_else(|| s.find_row_version(&self.key), |c| c.find_ver);
-        let cx = RowMemoContext { base: ctx.base(&t.session, find_ver, self.streaming) };
+        let cx = RowMemoContext {
+            base: ctx.base(&t.session, find_ver, self.streaming),
+            stamp_tool: ctx.stamp_tool,
+            stamp_exec_details: ctx.stamp_exec_details,
+            stamp_r: ctx.stamp_r,
+            stamp_ev: ctx.stamp_ev,
+        };
         if !eager {
             match &self.content {
                 RowContent::TurnText { message, part, live, pt } => {

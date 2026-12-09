@@ -66,6 +66,19 @@ pub fn pieces(c: &Compaction) -> Vec<Piece> {
     v
 }
 
+/// Hashes [`pieces`] of `c` in order, without allocating the vec or its row keys.
+pub(crate) fn hash_pieces(c: &Compaction, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    if quiet(c) {
+        Piece::Quiet.hash(h);
+    } else {
+        Piece::End.hash(h);
+        if error(c).is_some() {
+            Piece::Error.hash(h);
+        }
+    }
+}
+
 /// Whether `piece` draws as a divider.
 pub fn is_divider(piece: Piece) -> bool {
     piece != Piece::Error

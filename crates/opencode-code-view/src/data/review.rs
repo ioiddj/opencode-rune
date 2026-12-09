@@ -213,15 +213,7 @@ pub fn sort_review_paths(paths: &[String]) -> Vec<String> {
 }
 
 pub fn filter_review_files(paths: &[String], query: &str) -> Vec<String> {
-    let q = query.trim().to_ascii_lowercase();
-    if q.is_empty() {
-        return paths.to_vec();
-    }
-    paths
-        .iter()
-        .filter(|p| p.to_ascii_lowercase().contains(&q))
-        .cloned()
-        .collect()
+    opencode_search::file_rank::filter_review_files(paths, query)
 }
 
 /// Parses one `FileDiff.Info` JSON entry from `/api/vcs/diff` or `/api/session/:id/diff`.

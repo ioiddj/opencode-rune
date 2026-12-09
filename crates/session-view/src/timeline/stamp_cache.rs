@@ -116,6 +116,12 @@ pub(super) struct TimelineRowCtx {
     pub(super) last_text_part: Option<(usize, usize)>,
     pub(super) highlighted_row: Option<Box<str>>,
     pub(super) has_more_above: bool,
+    /// Global disclosure-prefix stamps (`tools_aux` inputs), computed once per `timeline()`
+    /// instead of once per mounted row: each stamp is O(all toggled disclosures).
+    pub(super) stamp_tool: u64,
+    pub(super) stamp_exec_details: u64,
+    pub(super) stamp_r: u64,
+    pub(super) stamp_ev: u64,
     pub(super) ctx_hash: u64,
 }
 
@@ -175,6 +181,11 @@ impl TimelineRowCtx {
         let last_text_part = t.and_then(super::parts::last_text_part);
         let highlighted_row = s.timeline_highlighted_row(session).map(Box::from);
         let has_more_above = s.more_above(session);
+        let expanded = s.expanded();
+        let stamp_tool = expanded.stamp("tool:");
+        let stamp_exec_details = expanded.stamp("execute-details:");
+        let stamp_r = expanded.stamp("r-");
+        let stamp_ev = expanded.stamp("ev-");
         let dynamic_hash = compute_dynamic_hash(s, session);
         let mut h = DefaultHasher::new();
         (
@@ -219,6 +230,10 @@ impl TimelineRowCtx {
             last_text_part,
             highlighted_row,
             has_more_above,
+            stamp_tool,
+            stamp_exec_details,
+            stamp_r,
+            stamp_ev,
             ctx_hash: h.finish(),
         }
     }

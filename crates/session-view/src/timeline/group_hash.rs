@@ -23,6 +23,9 @@ const KEPT: usize = 12;
 /// Settled tool-part detail hashes kept per session, keyed by authoritative `Assistant::part_gen`.
 const PART_KEPT: usize = 256;
 const PART_REST_KEPT: usize = 64;
+/// Range-hash memo entries kept per session (`ranges` / `detail_ranges`); pure memos, so the
+/// whole map clears at the cap instead of growing with every scroll/open combination ever seen.
+const RANGE_KEPT: usize = 512;
 
 pub(super) struct SessionCache {
     version: u64,
@@ -231,6 +234,9 @@ pub(super) fn of<S: TimelineHost>(
                 mh.hash(&mut h);
             }
             let combined = h.finish();
+            if entry.ranges.len() >= RANGE_KEPT {
+                entry.ranges.clear();
+            }
             entry.ranges.insert((range.start, range.end, group), combined);
             combined
         })
@@ -270,6 +276,9 @@ pub(super) fn detail_of<S: TimelineHost>(
                 mh.hash(&mut h);
             }
             let combined = h.finish();
+            if detail_ranges.len() >= RANGE_KEPT {
+                detail_ranges.clear();
+            }
             detail_ranges.insert((range.start, range.end), combined);
             combined
         })
@@ -622,6 +631,11 @@ pub(super) type ToolsAuxStamp<'a> = (Option<&'a str>, u64, u64, Option<GroupInne
 #[derive(Clone, Copy)]
 pub(super) struct RowMemoContext<'a> {
     pub(super) base: BaseStamp<'a>,
+    /// Global disclosure-prefix stamps hoisted from `TimelineRowCtx` (see `tools_aux`).
+    pub(super) stamp_tool: u64,
+    pub(super) stamp_exec_details: u64,
+    pub(super) stamp_r: u64,
+    pub(super) stamp_ev: u64,
 }
 
 impl<'a> RowMemoContext<'a> {
@@ -634,16 +648,16 @@ impl<'a> RowMemoContext<'a> {
         let expanded = s.expanded();
         let group_inner = group_key.map(|gk| {
             (
-                expanded.stamp("r-"),
+                self.stamp_r,
                 expanded.stamp_parts(gk, ":events:", ""),
-                expanded.stamp("ev-"),
+                self.stamp_ev,
                 s.shell_output_version(),
             )
         });
         (
             s.session_directory(self.base.0),
-            expanded.stamp("tool:"),
-            expanded.stamp("execute-details:"),
+            self.stamp_tool,
+            self.stamp_exec_details,
             group_inner,
             crate::copied::stamp(s),
             calls_aux_stamp(s, steps),

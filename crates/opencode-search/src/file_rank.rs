@@ -137,9 +137,32 @@ pub fn rank_file_query_with(
     scored.into_iter().map(|(_, p)| p.clone()).collect()
 }
 
+/// Whether `hay` contains `needle_lower` (already ASCII-lowercased) under ASCII case folding,
+/// without allocating a lowered copy of `hay`. Folding only `A-Z` matches
+/// `str::to_ascii_lowercase` exactly, non-ASCII bytes included.
+fn contains_ascii_ci(hay: &str, needle_lower: &[u8]) -> bool {
+    if needle_lower.is_empty() {
+        return true;
+    }
+    let bytes = hay.as_bytes();
+    bytes.len() >= needle_lower.len()
+        && bytes.windows(needle_lower.len()).any(|w| w.eq_ignore_ascii_case(needle_lower))
+}
+
 /// Scores `path` against a pre-lowercased `needle_lower`: exact basename match > basename prefix >
 /// basename substring > full-path substring > ordered subsequence across path characters.
 pub fn score_path(path: &str, needle_lower: &str) -> Option<i32> {
+    // ASCII paths (the overwhelming common case) score allocation-free: ranking runs per
+    // keystroke over every pooled file, and lowering a copy of each path per keystroke is
+    // pure churn. Non-ASCII, drive, and UNC paths keep the exact allocating semantics.
+    if path.is_ascii()
+        && needle_lower.is_ascii()
+        && !needle_lower.bytes().any(|b| b.is_ascii_uppercase())
+        && !is_drive(path)
+        && !is_unc(path)
+    {
+        return score_path_ascii(path, needle_lower.as_bytes());
+    }
     let hay = path.to_lowercase();
     let base = basename(&hay);
     if base == needle_lower {
@@ -162,6 +185,40 @@ pub fn score_path(path: &str, needle_lower: &str) -> Option<i32> {
     Some(200 - path.len() as i32)
 }
 
+/// Allocation-free twin of the ASCII branch in [`score_path`]: `needle_lower` is already
+/// ASCII-lowercased, so byte windows compare case-insensitively with no lowered copy.
+fn score_path_ascii(path: &str, needle_lower: &[u8]) -> Option<i32> {
+    // Basename exactly as `basename` resolves it (trim, then root-relative last segment);
+    // the root-only degenerate (`"/"`) keeps its separator as the base.
+    let trimmed = trim_path(path);
+    let root = root_len(trimmed);
+    let base_str = if trimmed.len() <= root {
+        trimmed
+    } else {
+        let rest = &trimmed[root..];
+        rest.rsplit(SEPARATORS).next().unwrap_or(rest)
+    };
+    let base = base_str.as_bytes();
+    if base.len() == needle_lower.len() && base.eq_ignore_ascii_case(needle_lower) {
+        return Some(1000 - path.len() as i32);
+    }
+    if base.len() > needle_lower.len() && base[..needle_lower.len()].eq_ignore_ascii_case(needle_lower) {
+        return Some(850 - path.len() as i32);
+    }
+    if contains_ascii_ci(base_str, needle_lower) {
+        return Some(700 - path.len() as i32);
+    }
+    if contains_ascii_ci(path, needle_lower) {
+        return Some(500 - path.len() as i32);
+    }
+    // Ordered subsequence across ASCII-lowercased path bytes.
+    let mut rest = path.bytes();
+    for &nc in needle_lower {
+        rest.find(|&hc| hc.to_ascii_lowercase() == nc)?;
+    }
+    Some(200 - path.len() as i32)
+}
+
 /// Case-insensitive ASCII substring filter over review file paths.
 pub fn filter_review_files(paths: &[String], query: &str) -> Vec<String> {
     let q = query.trim().to_ascii_lowercase();
@@ -170,7 +227,7 @@ pub fn filter_review_files(paths: &[String], query: &str) -> Vec<String> {
     }
     paths
         .iter()
-        .filter(|p| p.to_ascii_lowercase().contains(&q))
+        .filter(|p| contains_ascii_ci(p, q.as_bytes()))
         .cloned()
         .collect()
 }

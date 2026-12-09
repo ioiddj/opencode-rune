@@ -707,7 +707,10 @@ fn shape(m: &Message, detail: &crate::detail::Detail, script_diffs: bool, flatte
                 _ => {}
             }
         }
-        Message::Compaction(c) => (4u8, &c.id, crate::compaction::pieces(c).iter().map(|p| p.key("")).collect::<Vec<_>>()).hash(&mut h),
+        Message::Compaction(c) => {
+            (4u8, &c.id).hash(&mut h);
+            crate::compaction::hash_pieces(c, &mut h);
+        }
     }
     h.finish()
 }

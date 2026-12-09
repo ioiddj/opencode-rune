@@ -24,6 +24,7 @@ pub fn tls_cache_bytes() -> usize {
         .saturating_add(super::stamp_cache::cache_bytes())
         .saturating_add(super::row_height::cache_bytes())
         .saturating_add(super::turn_of_cache_bytes())
+        .saturating_add(super::shell_ids_cache_bytes())
         .saturating_add(super::parts::cache_bytes())
 }
 
@@ -36,6 +37,7 @@ pub(crate) fn rest_trim(keep_sessions: Option<&[&str]>, full_rest: bool) {
     super::turn_cache::rest_trim(&kept, full_rest);
     super::row_height::rest_trim(!kept.is_empty(), full_rest);
     super::rest_turn_of(&kept);
+    super::rest_shell_ids();
     super::parts::rest_trim();
 }
 

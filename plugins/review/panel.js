@@ -333,7 +333,7 @@ function noGit(env) {
 }
 
 // The sidebar: its header (source, totals, Open in without changes), the filter and the tree.
-function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
+function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact, directory) {
     const totals = doc.Totals();
     const status = doc.Status();
     const query = env.filter.Text();
@@ -378,38 +378,16 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact) {
             }),
         ])
     );
-    const listVer = query === "" ? treeVer : doc.Version();
+    const wsTree = typeof directory === "string" && directory !== "" && env.Workspace != null ? env.Workspace.OpenTree(directory) : null;
+    const listVer = query === "" ? `${treeVer}:${wsTree != null ? wsTree.Version() : ""}` : doc.Version();
     const list = view.Memo(
         "review-tree-slot",
         `${sid}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}`,
         () => {
             // `session-review-v2-sidebar-viewport` (`padding: 4px 8px 12px`) + `px-2 py-2 text-12-regular text-text-weak`
             // (`panel.tsx:448-462`; `.text-12-regular` resolves via `utilities.css:21-28` + `theme.css:8,16` to `--font-size-small: 13px`, `--line-height-large: 150%` = `19.5px`).
-            function sidebarMessage(key, words, isStatus) {
-                const colProps = { key, w: "full", grow: 1, px: 16, pt: 12, pb: 20 };
-                if (isStatus) {
-                    colProps.role = "status";
-                }
-                return ui.col(colProps, [
-                    ui.text(words, { size: 13, weight: "regular", lineHeight: 19.5, color: "text-weak", wrap: true }),
-                ]);
-            }
-            // Keep the loaded file tree during background refreshes and transient disconnects/errors,
-            // matching the main pane and official `review/machine.ts:150-153, 171-172, 220-225, 238-240`.
-            if (totals.files === 0) {
-                if (status === "loading") {
-                    return sidebarMessage("review-tree-loading", env.I18n.T("ui.sessionReview.image.loading"), false);
-                }
-                if (status === "offline") {
-                    return sidebarMessage("review-tree-offline", env.I18n.T("offline"), false);
-                }
-                if (status === "error") {
-                    return sidebarMessage("review-tree-error", env.I18n.T("load.failed"), false);
-                }
-                return sidebarMessage("review-tree-empty", env.I18n.T("sidebar.noChanges"), true);
-            }
             const treeProps = {
-                tree: doc.Tree(),
+                tree: wsTree != null ? wsTree : doc.Tree(),
                 filter: query,
                 kinds: marks,
                 pt: 4,
@@ -602,6 +580,9 @@ panel.wide = function (env, view, props) {
         main.push(failed(env, view, doc, doc.Error() || ""));
     } else if (status === "no-vcs") {
         main.push(noGit(env));
+    } else if (active != null && env.Workspace != null && !order.includes(active)) {
+        const d = env.Workspace.OpenDocument(active);
+        main.push(d.Missing() || d.Binary() ? ui.codeView({ doc: d, grow: 1 }) : ui.codeEditor({ key: `editor:${active}`, doc: d, grow: 1 }));
     } else if (!hasRows) {
         main.push(emptyChanges(env));
     } else {
@@ -618,7 +599,7 @@ panel.wide = function (env, view, props) {
     }
     const maxW = Math.min(480, Math.max(200, props.width * 0.6));
     return ui.panelSidebar({ id: "review", maxWidth: maxW }, [
-        bar.opened ? sidebar(env, view, sid, doc, cur.marks, active, cur.treeVersion, bar.side, compact) : ui.col({}, []),
+        bar.opened ? sidebar(env, view, sid, doc, cur.marks, active, cur.treeVersion, bar.side, compact, props.directory) : ui.col({}, []),
         ui.col({ w: "full", h: "full" }, main),
     ]);
 };

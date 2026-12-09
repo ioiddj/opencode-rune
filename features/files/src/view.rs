@@ -280,11 +280,14 @@ pub fn workspace_tree_view<H: FilesHost + 'static>(
                 let mut r = chrome::tree_row_in(&pal, &node.name, tr.depth, expanded, glyph, active, chrome::PIERRE)
                     .position_in_set(i + 1, count)
                     .on_press(move |s: &mut H, tx: &mut Tx| {
-                        on_tree_row_press(s, &id_click, is_dir, tx);
-                        if !is_dir
-                            && let Some(cb) = &pick_row
-                        {
+                        if is_dir {
+                            on_tree_row_press(s, &id_click, is_dir, tx);
+                        } else if let Some(cb) = &pick_row {
+                            // A JS `onSelect` owns selection (diff focus, editor path):
+                            // do not also open a host tab behind it.
                             cb(s, tx, &id_click);
+                        } else {
+                            on_tree_row_press(s, &id_click, is_dir, tx);
                         }
                     });
                 if !is_dir {
@@ -443,9 +446,10 @@ pub fn filtered_files_view<H: FilesHost + 'static>(
                     .role("option")
                     .checked(highlighted)
                     .on_press(move |s: &mut H, tx: &mut Tx| {
-                        ops::open_workspace_file_or_page(s, &click_p, true, tx);
                         if let Some(cb) = &pick_row {
                             cb(s, tx, &click_p);
+                        } else {
+                            ops::open_workspace_file_or_page(s, &click_p, true, tx);
                         }
                     })
                     .on_double_press(move |s: &mut H, tx: &mut Tx| ops::open_workspace_file_or_page(s, &dbl_p, false, tx))

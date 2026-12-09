@@ -6,6 +6,7 @@ pub mod find;
 pub mod highlight;
 pub mod state;
 mod chrome;
+mod keys;
 
 use chrome::{caret_line_col, el_button, line_start, scroll_caret_into_view};
 
@@ -13,7 +14,7 @@ use std::rc::Rc;
 
 use opencode_ui::keymap::Bind;
 use opencode_ui::palette::Pal;
-use rune::{col, row, text, text_input, Color, El, Key, KeyEvent, ScrollSpec, Tx};
+use rune::{col, row, text, text_input, Color, El, Key, ScrollSpec, Tx};
 use rune_kit::ScrollBar;
 
 use crate::CodeLook;
@@ -406,6 +407,7 @@ impl<S: 'static> CodeEditor<S> {
         };
         let wheel_key = scroll_key.clone();
         let scroll_key_key = scroll_key.clone();
+        let look_key = look.clone();
         let input = text_input(view_edit, look.mono)
             .key("editor-input")
             // The textbox's own wheel handling moves the caret; the editor scrolls its
@@ -460,12 +462,7 @@ impl<S: 'static> CodeEditor<S> {
                         None => return false,
                     }
                 }
-                let handled = editor_key((gm_key)(s), ev, tx);
-                if handled && (Bind::FindNext.matches_tx(ev, tx) || Bind::FindPrev.matches_tx(ev, tx)) {
-                    let st = (gm_key)(s);
-                    scroll_caret_into_view(st, tx, &scroll_key_key);
-                }
-                handled
+                keys::editor_key((gm_key)(s), ev, tx, &look_key, &scroll_key_key)
             });
 
         let completions_row = {
@@ -700,94 +697,11 @@ fn chip_button(p: &Pal, i: usize, label: &str) -> El {
         )
 }
 
-fn goto_line(st: &mut EditorState) {
+pub(super) fn goto_line(st: &mut EditorState) {
     let Ok(n) = st.goto.text.trim().parse::<usize>() else {
         return;
     };
     let at = line_start(&st.edit.text, n.max(1));
     st.edit.set_caret(at);
-}
-
-/// Keys the editor consumes itself, via the shared keymap binds.
-fn editor_key(st: &mut EditorState, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if Bind::Find.matches_tx(ev, tx) {
-        st.find.open = true;
-        tx.focus("editor-find-query", true);
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorReplace.matches_tx(ev, tx) {
-        st.find.open = true;
-        st.find.replace_open = true;
-        tx.focus("editor-find-replacement", true);
-        tx.instant();
-        return true;
-    }
-    if Bind::FindNext.matches_tx(ev, tx) && st.find.open {
-        st.find.next(&mut st.edit);
-        tx.instant();
-        return true;
-    }
-    if Bind::FindPrev.matches_tx(ev, tx) && st.find.open {
-        st.find.prev(&mut st.edit);
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorAddNextOccurrence.matches_tx(ev, tx) {
-        st.edit.add_next_occurrence();
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorCaretAbove.matches_tx(ev, tx) {
-        st.edit.add_caret_above(None);
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorCaretBelow.matches_tx(ev, tx) {
-        st.edit.add_caret_below(None);
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorRenameSymbol.matches_tx(ev, tx) {
-        let caret = st.edit.range().1;
-        match word_at_caret(&st.edit.text, caret) {
-            Some((_, _, word)) => {
-                st.find.query.replace_text(word.clone());
-                st.find.replacement.replace_text(word.clone());
-                st.find.whole_word = true;
-                st.find.open = true;
-                st.find.replace_open = true;
-                let text = st.edit.text.clone();
-                st.find.scan(&text);
-                st.hint = Some(format!(
-                    "Rename {word}: edit the replacement, then Replace one / Replace all"
-                ));
-                tx.focus("editor-find-replacement", true);
-            }
-            None => st.hint = Some("No symbol at caret".to_owned()),
-        }
-        tx.instant();
-        return true;
-    }
-    if Bind::EditorGoToLine.matches_tx(ev, tx) {
-        st.goto_open = true;
-        tx.focus("editor-goto-input", true);
-        tx.instant();
-        return true;
-    }
-    if ev.key == Key::Escape {
-        if st.goto_open {
-            st.goto_open = false;
-            tx.instant();
-            return true;
-        }
-        if st.find.open {
-            st.find.open = false;
-            st.find.replace_open = false;
-            tx.instant();
-            return true;
-        }
-    }
-    false
 }
 

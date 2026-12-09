@@ -466,11 +466,19 @@ pub fn view(s: &App, p: &Pal) -> El {
                     .center_y()
                     .child(text(label).font(SECTION_HEAD).color(p.muted)),
             )
-            // Viewport mirrors the main scroller's (line 426): grow+shrink+min_h(0) so it
-            // takes the shelf's height (committed, dragged, or pane-shrunk) and scrolls
-            // internally. Without grow it sized to the rows and painted past the shelf.
+            // Viewport: with a committed/dragged height the shelf is fixed-size, so the
+            // viewport grows to fill it and scrolls (mirrors the main scroller, line 426).
+            // Before any drag the shelf is auto-height: a grow viewport there collapses
+            // to 0pt (flex-basis 0; Rune warns in scroller.rs) and rows paint past the
+            // window bottom — so auto mode sizes the viewport to its rows, capped at
+            // SHELF_MAX minus pt(6)+header(22)+gap(4); the shelf's own max_h caps the
+            // total and its shrink() lets a short pane squeeze it.
             .child(opencode_ui::scroller::scroller(SHELF_SCROLL_KEY).hidden(
-                col().w_full().grow(1.0).shrink().min_h(0.0),
+                if height.is_some() {
+                    col().w_full().grow(1.0).shrink().min_h(0.0)
+                } else {
+                    col().w_full().shrink().min_h(0.0).max_h(SHELF_MAX - 32.0)
+                },
                 rows,
             ))
             // The full 8pt top edge is the resize handle (`resize-handle.css:68` row-resize),

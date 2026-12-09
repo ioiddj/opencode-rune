@@ -62,6 +62,10 @@ No implicit state machines. Any behaviour with modes or phases is an explicit st
 - **Official machines:** when the official app has a `*-machine.ts` for the same behaviour, match its states and transitions following the rule above.
 - **Touched code:** if you touch code that contains an implicit state machine, convert it in the same change.
 
+## Component completeness is ground floor, not follow-up
+
+When a component or surface is implemented, its essential behaviors ship in the same change: scrolling (wheel, scrollbar, keyboard paging), focus and caret visibility, resize behavior, empty/loading/error states, and identity chrome (title/icon/path). Discovering a missing essential later is a bug in the original change, not a new feature request — an editor that cannot scroll, a list that cannot be keyboard-navigated, or a viewer with no scrollbar is an incomplete implementation, full stop. Reviewers: check the ground-floor list against the diff before approving; "we'll add scrolling later" is not an acceptable plan.
+
 ## Memory & performance guardrails
 
 Keep live memory low (`<= 200 MB` active, `~100 MB` idle across Windows `Private WS`, Linux `RssAnon`, and macOS `phys_footprint`). Never fake wins with `EmptyWorkingSet`, throttle spinner or animation framerates, evict open sidebar tabs into loading spinners (`0 ms` switch — pack and deduplicate instead), or detach live `workspace_panes.browser` panes before tab close.

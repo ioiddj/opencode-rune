@@ -1,42 +1,51 @@
 # Merge packet: `local/perf` → `origin/dev` (ready-to-submit draft)
 
-Status: **draft only — PR not opened.** Per repo policy (no contribution yet; PRs are
-reputational and need operator approval of the complete draft first), this packet is the
-ready-to-submit text. To submit: push is already done (`fork/local/perf`); open from
-`ioiddj:local/perf` against `anomalyco/opencode-rune` base `dev` using the description below.
+Status: **draft only — PR creation refused upstream.** Attempted 2026-12-09:
+`CreatePullRequest` returned permission denied for `ioiddj` (fork→upstream PRs not
+permitted for this account), so no PR and no PR checks exist. The fork branch has no CI
+runs either. This packet remains the ready-to-submit text; a human with upstream
+contribute access (or changed permissions) can file it as-is.
 
-- Branch: `local/perf` (fork `ioiddj/opencode-rune`)
-- HEAD at packet time: `6fa857629` (+ this packet commit)
-- Ahead/behind vs `origin/dev`: 25 ahead / 0 behind (26 with this packet)
-- Diff scope: 135 files, +3981/−201 vs `origin/dev` (62 are i18n locales)
+- Branch: `local/perf` (fork `ioiddj/opencode-rune`), pushed and verified by `ls-remote`
+- HEAD at packet refresh: `fe6d9429b` (31 ahead / 0 behind `origin/dev`, plus this commit)
+- Series was replayed onto upstream `5582c4624` by `ecfa84439` (rebase adaptation:
+  `plugin_host/events.rs` and `surfaces/files/listed.rs` splits, `on_press` rename
+  verified against pinned rune `ec8729e`); fork force-updated by lease against the
+  previous tip `358bb6194`.
 
 ## Commits (oldest → newest over upstream)
 
-1. `700a2124f` perf(pickers): rebuild model search index in poll, not the view
-2. `5f362d9c2` perf(pickers): virtualize the model list, queue pointer events
-3. `237ed6c13` fix(panels,context): tracked region inputs, pure tree widths, frame rows
-4. `f2d8acece` perf(pickers): stop the poll bumping tracked state every frame
-5. `33ad148af` perf(panels): hold resize-drag widths outside tracked state
-6. `eb497123f` perf(panels): drag widths outside tracked state, cap tree caches
-7. `430ec3e7c` docs: document plugin API, perf playbook, bench scripts
-8. `eb649c2d1` docs: deterministic upstream tracking cadence
-9. `35ac30029` bench(panels): a stable side-region scene and a cancelled resize drag script
-10. `3aea68a44` bench(pickers): exercise the effort flyout and its timing paths
-11. `017dddb9c` bench(pickers): gate the picker benches on flyout state and frame budgets
-12. `a13dffded` feat(editor): an editable code surface and its native codeEditor node
-13. `6707bdefd` feat(editor): the Editor launcher plugin
-14. `fa3983fa2` fix(editor): register the buffer slot and reseed highlights after replace-all
-15. `a9051db09` fix(editor): never refresh an open buffer from the frame's text
-16. `6e7717a24` docs(workspace): record the residual TOCTOU in the confined write
-17. `1a506feb8` fix(contracts): never reuse a contract generation after withdraw
-18. `8898bfc93` refactor(code-view): split the editor into find/highlight/state modules
-19. `8eab338b8` i18n: add the editor command strings to every locale
-20. `0f7a499d3` feat(editor): editor tools, chords and files-surface integration
-21. `ad577d19f` chore(dev): default CARGO_BUILD_JOBS=2 in dev-fast
-22. `e53653764` fix(scripts): open the side panel before the resize-cancel drag
-23. `73c92b0bc` test(scripts): sidebar resize drag probe for the sidebar-grouped scene
-24. `575065479` fix(panels): remove dead w_input and plugin_focus_version leftovers
-25. `6fa857629` test(scenes): bottom-dock and model-picker alias-twin harness scenes
+1. `4123d9b04` perf(pickers): rebuild model search index in poll, not the view
+2. `52264b695` perf(pickers): virtualize the model list, queue pointer events
+3. `5867e19ed` fix(panels,context): tracked region inputs, pure tree widths, frame rows
+4. `ca5653766` perf(pickers): stop the poll bumping tracked state every frame
+5. `e5aeb8a00` perf(panels): hold resize-drag widths outside tracked state
+6. `7afe8a0c5` perf(panels): drag widths outside tracked state, cap tree caches
+7. `c6ba63f48` docs(pickers): document plugin API, perf playbook, bench scripts
+8. `ec6f6c1f8` docs: deterministic upstream tracking cadence
+9. `94cd6ccb5` bench(panels): a stable side-region scene and a cancelled resize drag script
+10. `929348520` bench(pickers): exercise the effort flyout and its timing paths
+11. `5020a436c` bench(pickers): gate the picker benches on flyout state and frame budgets
+12. `dd5152659` feat(editor): an editable code surface and its native codeEditor node
+13. `62b996bbb` feat(editor): the Editor launcher plugin
+14. `fb2721a81` fix(editor): register the buffer slot and reseed highlights after replace-all
+15. `4d528c01e` fix(editor): never refresh an open buffer from the frame's text
+16. `70fbd3ed9` docs(workspace): record the residual TOCTOU in the confined write
+17. `2ade7eacf` fix(contracts): never reuse a contract generation after withdraw
+18. `1d0dc82fe` refactor(code-view): split the editor into find/highlight/state modules
+19. `491f92461` i18n: add the editor command strings to every locale
+20. `e334aa667` feat(editor): editor tools, chords and files-surface integration
+21. `600bdc3cb` chore(dev): default CARGO_BUILD_JOBS=2 in dev-fast
+22. `2945bb0de` fix(scripts): open the side panel before the resize-cancel drag
+23. `13c385590` test(scripts): sidebar resize drag probe for the sidebar-grouped scene
+24. `daded1de5` fix(panels): remove dead w_input and plugin_focus_version leftovers
+25. `108b10bbb` test(scenes): bottom-dock and model-picker alias-twin harness scenes
+26. `89fe27624` docs: merge packet and ready-to-submit PR draft for local/perf (superseded by this refresh)
+27. `7074fd92b` feat(editor): file tree drives the editable editor, like diff drives diffView
+28. `ecfa84439` fix(rebase): adapt picker/editor series to upstream 5582c4624
+29. `4b1775445` feat(editor): inherit diff file, prev/next arrows and identity topbar
+30. `0e997ecee` fix(editor): seed buffers at mount and fold fixture loads so editors never open blank
+31. `fe6d9429b` fix(editor): fresh-text seeding, unconditional fixture fold, session-scoped find cache
 
 ## Draft PR description
 
@@ -123,6 +132,24 @@ except the local `Resize::Dragging(f32, f32)` widening (consistent at all patter
 - `bottom-dock-drag` (`bottom-dock` scene): exit 0 — bottom-resize then sidebar-resize
   with the bottom dock open; screenshot shows Review in the bottom pane at dragged
   height. Zero `region reused` / `poll blocked` warnings across all probe logs.
+
+## Post-packet verification (2026-12-09, HEAD `fe6d9429b`)
+
+- Independent 31-commit diff review: **SOUND, no blockers.** `on_press` exists on pinned
+  rune `ec8729e` (`el/handlers.rs:62`), `on_press_tx` absent — rename forced, tx semantics
+  preserved via `IntoPressHandler`. Rune pin unchanged vs upstream (series adds only a
+  `regex` dep). Both file splits preserve exact function inventories (46=46, 84=84).
+  Plugin-spec additions additive (`ui.codeEditor`); contract remains `"1.19"` — policy
+  call for the submitter if a minor bump is preferred.
+- Editor inheritance + arrows + topbar (commits 29–31): Editor tab inherits the diff
+  viewer's active file (pinned per session); Files launcher inherits it live; prev/next
+  arrows wrap over `Find("")` order in both surfaces with identity topbar (filetype icon,
+  name, relative path). Probes: inheritance and switch/arrow runs exit 0 with inherited /
+  stepped file content visible (blank-editor seeding bug fixed at mount-seed, edit-handler
+  fresh-text, and fixture-load fold); zero Rune region warnings.
+- Guardrails on final tree: **13/13 passed** (arch-check 93/94 App fields; both
+  formerly over-ceiling files now under via splits). Picker/contract/editor-demo probes
+  exit 0.
 
 ## Residual gaps
 

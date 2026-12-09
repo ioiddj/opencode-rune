@@ -608,6 +608,14 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
         let empty = crate::files::SessionFiles::default();
         let ws = app.kernel.slots.get(&crate::files::FILES).sessions.get(&sid).unwrap_or(&empty);
         let text = ws.docs.get(&path).map(|d| d.text().to_owned()).unwrap_or_default();
+        // Seed the buffer now (deferred: renders hold only `&App`): the editor's build reads
+        // via `tab`, which never creates one, so without this an editor mounted before the
+        // doc landed stays blank until the first edit handler runs. Seeded empty, the landed
+        // text folds in via `editor_external` (clean buffers adopt).
+        let (seed_sid, seed_path, seed_text) = (sid.clone(), path.clone(), text.clone());
+        app.later(Box::new(move |s: &mut App, _tx: &mut Tx| {
+            s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&seed_sid, &seed_path, &seed_text);
+        }));
         let (get_sid, get_path) = (sid.clone(), path.clone());
         let (mut_sid, mut_path) = (sid.clone(), path.clone());
         let (save_sid, save_path) = (sid, path.clone());

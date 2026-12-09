@@ -313,8 +313,14 @@ pub fn ensure_file_loaded(host: &mut dyn FilesHost, session_id: &str, path: &str
         } else {
             doc.set_missing();
         }
+        let folded = doc.text().to_owned();
         ws.docs.insert(path.to_owned(), doc);
         ws.rebuild_tree();
+        if !folded.is_empty() {
+            // A buffer seeded before this load (an editor mounted on a just-queued
+            // document) adopts the landed text, as land_read folds live reads.
+            host.editor_external(session_id, path, &folded);
+        }
         return;
     };
 

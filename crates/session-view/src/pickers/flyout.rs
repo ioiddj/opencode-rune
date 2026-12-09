@@ -6,7 +6,7 @@
 //! (`placeFlyout`, `select-dialog-machine.ts:348-359`).
 
 use opencode_kit::model::{effort_label, is_default_effort};
-use rune::{Align, Color, El, Side, TextStyle, Transition, Tx, col, el, icon, row, text};
+use rune::{Align, Color, El, Side, TextStyle, Transition, Tx, col, icon, row, text};
 use rune_theme_opencode::icons as ic;
 
 use super::hover::ModelHover;

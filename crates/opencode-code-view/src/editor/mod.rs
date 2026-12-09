@@ -112,7 +112,7 @@ impl<S: 'static> CodeEditor<S> {
                 let gm = self.get_mut.clone();
                 let (save, format, lint) =
                     (self.save.clone(), self.format.clone(), self.lint.clone());
-                el_button(p, key, label, false).on_press_tx(
+                el_button(p, key, label, false).on_press(
                     move |s: &mut S, tx: &mut Tx| match kind {
                         0 => {
                             if let Some(f) = &save {
@@ -143,7 +143,7 @@ impl<S: 'static> CodeEditor<S> {
             }
             let toggle_open = |key: &'static str, label: &'static str, replace: bool, on: bool| {
                 let gm = self.get_mut.clone();
-                el_button(p, key, label, on).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                el_button(p, key, label, on).on_press(move |s: &mut S, tx: &mut Tx| {
                     let st = (gm)(s);
                     if replace {
                         st.find.open = true;
@@ -244,14 +244,14 @@ impl<S: 'static> CodeEditor<S> {
                         }),
                 )
                 .child(text(count).font(look.mono_small).color(look.faint))
-                .child(el_button(p, "editor-find-prev", "<", false).on_press_tx(
+                .child(el_button(p, "editor-find-prev", "<", false).on_press(
                     move |s: &mut S, tx: &mut Tx| {
                         let st = (gm_prev)(s);
                         st.find.prev(&mut st.edit);
                         tx.instant();
                     },
                 ))
-                .child(el_button(p, "editor-find-next", ">", false).on_press_tx(
+                .child(el_button(p, "editor-find-next", ">", false).on_press(
                     move |s: &mut S, tx: &mut Tx| {
                         let st = (gm_next)(s);
                         st.find.next(&mut st.edit);
@@ -259,15 +259,15 @@ impl<S: 'static> CodeEditor<S> {
                     },
                 ))
                 .child(
-                    el_button(p, "editor-find-regex", ".*", regex).on_press_tx(toggle(gm_regex, 0)),
+                    el_button(p, "editor-find-regex", ".*", regex).on_press(toggle(gm_regex, 0)),
                 )
                 .child(
                     el_button(p, "editor-find-case", "Aa", case_sensitive)
-                        .on_press_tx(toggle(gm_case, 1)),
+                        .on_press(toggle(gm_case, 1)),
                 )
                 .child(
                     el_button(p, "editor-find-word", "W", whole_word)
-                        .on_press_tx(toggle(gm_word, 2)),
+                        .on_press(toggle(gm_word, 2)),
                 )
         });
 
@@ -301,7 +301,7 @@ impl<S: 'static> CodeEditor<S> {
                         }),
                 )
                 .child(
-                    el_button(p, "editor-replace-one", "Replace one", false).on_press_tx(
+                    el_button(p, "editor-replace-one", "Replace one", false).on_press(
                         move |s: &mut S, tx: &mut Tx| {
                             let st = (gm_one)(s);
                             st.find.replace_one(&mut st.edit);
@@ -313,7 +313,7 @@ impl<S: 'static> CodeEditor<S> {
                     ),
                 )
                 .child(
-                    el_button(p, "editor-replace-all", "Replace all", false).on_press_tx(
+                    el_button(p, "editor-replace-all", "Replace all", false).on_press(
                         move |s: &mut S, tx: &mut Tx| {
                             let st = (gm_all)(s);
                             match st.find.replace_all(&st.edit.text) {
@@ -379,16 +379,15 @@ impl<S: 'static> CodeEditor<S> {
         let lint = self.lint.clone();
         // The buffer keeps its marks between edits; only the first frame of a buffer clones
         // and lexes it. `on_input_change` rehighlights in place after every edit.
-        let mut seeded = None;
+        let mut shown;
         let view_edit = if st.is_seeded() {
             &st.edit
         } else {
             // Not seeded here: the marks live on the clone, so mark the buffer seeded only
             // once `rehighlight` has written them onto the real buffer (after the first edit).
-            let mut shown = st.edit.clone();
+            shown = st.edit.clone();
             highlight_with(&mut shown, st.lang(), &look, &st.diagnostics);
-            seeded = Some(shown);
-            seeded.as_ref().unwrap()
+            &shown
         };
         let input = text_input(view_edit, look.mono)
             .key("editor-input")
@@ -444,7 +443,7 @@ impl<S: 'static> CodeEditor<S> {
                 .enumerate()
                 .map(|(i, word)| {
                     let gm = self.get_mut.clone();
-                    chip_button(p, i, &word).on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                    chip_button(p, i, &word).on_press(move |s: &mut S, tx: &mut Tx| {
                         let st = (gm)(s);
                         let (start, _) = completion_prefix(&st.edit);
                         let caret = st.edit.range().1.min(st.edit.text.len());
@@ -496,7 +495,7 @@ impl<S: 'static> CodeEditor<S> {
                                 .color(p.danger),
                         )
                         .child(
-                            el_button(p, "editor-keep-mine", "Keep mine", false).on_press_tx(
+                            el_button(p, "editor-keep-mine", "Keep mine", false).on_press(
                                 move |s: &mut S, tx: &mut Tx| {
                                     (gm_keep)(s).keep_mine();
                                     tx.instant();
@@ -505,7 +504,7 @@ impl<S: 'static> CodeEditor<S> {
                         )
                         .child(
                             el_button(p, "editor-reload-disk", "Reload from disk", false)
-                                .on_press_tx(move |s: &mut S, tx: &mut Tx| {
+                                .on_press(move |s: &mut S, tx: &mut Tx| {
                                     (gm_reload)(s).reload_incoming();
                                     tx.instant();
                                 }),

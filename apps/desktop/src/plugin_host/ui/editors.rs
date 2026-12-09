@@ -2,7 +2,7 @@
 //! typing, IME, selection and undo stay native and a hot reload keeps them. A plugin's n-th
 //! editor is the same field from one setup to the next.
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 
@@ -18,26 +18,11 @@ thread_local! {
     /// One-shot paste markers set on Mod+V before the next `Changed` read so paste never triggers
     /// inline address-bar completion (matching official `panel.tsx:1074` `insertText` gate).
     static PASTED: RefCell<std::collections::HashSet<(String, usize)>> = RefCell::new(std::collections::HashSet::new());
-    /// Changes whenever any plugin field takes or gives up the keyboard, so a region that reads
-    /// focus untracked (the side region's tab strip) can hash it as an input.
-    static FOCUS_VERSION: Cell<u64> = const { Cell::new(0) };
 }
 
-pub fn focus_version() -> u64 {
-    FOCUS_VERSION.with(Cell::get)
-}
-
-pub(crate) fn bump_focus() {
-    FOCUS_VERSION.with(|v| v.set(v.get().wrapping_add(1)));
-}
-
-/// Sets field `index` of `plugin`'s focus, bumping [`focus_version`] only when it changes.
+/// Sets field `index` of `plugin`'s focus.
 pub fn set_focused(app: &mut App, plugin: &str, index: usize, focused: bool) {
-    let edit = get_mut(app, plugin, index);
-    if edit.focused != focused {
-        edit.focused = focused;
-        bump_focus();
-    }
+    get_mut(app, plugin, index).focused = focused;
 }
 
 pub fn mark_pasted(plugin: &str, index: usize) {
@@ -96,31 +81,19 @@ pub fn set_text(plugin: &str, index: usize, text: &str) {
 }
 
 pub fn focus(plugin: &str, index: usize) {
-    let changed = with(|e| {
-        let mut editors = e.borrow_mut();
-        let Some(edit) = editors.get_mut(&(plugin.to_owned(), index)) else { return false };
-        let was = edit.focused;
-        edit.focused = true;
-        !was
-    })
-    .unwrap_or(false);
-    if changed {
-        bump_focus();
-    }
+    with(|e| {
+        if let Some(edit) = e.borrow_mut().get_mut(&(plugin.to_owned(), index)) {
+            edit.focused = true;
+        }
+    });
 }
 
 pub fn blur(plugin: &str, index: usize) {
-    let changed = with(|e| {
-        let mut editors = e.borrow_mut();
-        let Some(edit) = editors.get_mut(&(plugin.to_owned(), index)) else { return false };
-        let was = edit.focused;
-        edit.focused = false;
-        was
-    })
-    .unwrap_or(false);
-    if changed {
-        bump_focus();
-    }
+    with(|e| {
+        if let Some(edit) = e.borrow_mut().get_mut(&(plugin.to_owned(), index)) {
+            edit.focused = false;
+        }
+    });
 }
 
 pub fn select_all(plugin: &str, index: usize) {

@@ -24,7 +24,7 @@ pub fn highlight_with(
         edit.set_marks(Vec::new());
         return;
     }
-    let chunk = HighlightChunk::lines(lang, 1, n, |i| lines.line(i).unwrap_or(""));
+    let chunk = HighlightChunk::from_source(lang, lines.text(), 1, n);
     let mut marks = Vec::new();
     for offset in 0..n as usize {
         let base = starts.get(offset).copied().unwrap_or(0);

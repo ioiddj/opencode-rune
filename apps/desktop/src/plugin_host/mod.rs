@@ -370,6 +370,8 @@ pub struct PluginHost {
     pub(crate) model_badges: BTreeMap<String, (u64, ModelBadgeMap)>,
     /// Per-plugin OpenCode Go usage windows for the model picker header (`Models:SetGoUsage`).
     pub(crate) go_usage: BTreeMap<String, (u64, session_view::pickers::GoUsage)>,
+    /// Bumped whenever model badges or Go usage change, so pickers can key memos on it.
+    badges_version: Cell<u64>,
     pub overlay: Overlay,
     pub dialog: Option<OpenDialog>,
     /// The titlebar item the pointer is over, whose pill opens to show its label.
@@ -482,11 +484,17 @@ impl PluginHost {
 
     /// Replaces `plugin`'s inline model-picker badges (an empty map clears them).
     pub fn set_model_badges(&mut self, plugin: &str, vm: u64, badges: ModelBadgeMap) {
+        self.badges_version.set(self.badges_version.get().wrapping_add(1));
         if badges.is_empty() {
             self.model_badges.remove(plugin);
         } else {
             self.model_badges.insert(plugin.to_owned(), (vm, badges));
         }
+    }
+
+    /// Version stamp bumped whenever model badges or Go usage change.
+    pub fn model_badges_version(&self) -> u64 {
+        self.badges_version.get()
     }
 
     /// Active OpenCode Go usage windows published for the model picker header (`Models:SetGoUsage`).
@@ -496,6 +504,7 @@ impl PluginHost {
 
     /// Replaces `plugin`'s OpenCode Go usage windows (`None` clears them).
     pub fn set_go_usage(&mut self, plugin: &str, vm: u64, go: Option<session_view::pickers::GoUsage>) {
+        self.badges_version.set(self.badges_version.get().wrapping_add(1));
         match go {
             Some(go) => { self.go_usage.insert(plugin.to_owned(), (vm, go)); }
             None => { self.go_usage.remove(plugin); }
@@ -504,6 +513,7 @@ impl PluginHost {
 
     /// Drops `plugin`'s model badges and Go usage unless they were written by `keep_vm`.
     pub fn clear_model_badges(&mut self, plugin: &str, keep_vm: Option<u64>) {
+        self.badges_version.set(self.badges_version.get().wrapping_add(1));
         if self.model_badges.get(plugin).is_some_and(|(vm, _)| Some(*vm) != keep_vm) {
             self.model_badges.remove(plugin);
         }

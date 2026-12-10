@@ -2,6 +2,7 @@
 
 use opencode_ui::focus::FocusExt;
 use opencode_ui::palette::{Pal, kit};
+use opencode_ui::panel_chrome::BAR_H;
 use opencode_ui::popup::{Item, Menu, MenuButton as _, PopupHost};
 use opencode_ui::style::{UI_MED, UI_SMALL};
 use rune::{Align, Anim, Color, El, Icon, Shadow, TextStyle, Tx, el, icon, row, text};
@@ -127,7 +128,7 @@ pub(super) fn open_in_button<H: FilesHost + PopupHost + 'static>(
     let menu_anchor = chevron_key.clone();
     let chev = el()
         .key(chevron_key)
-        .size(20.0, 28.0)
+        .size(28.0, 28.0)
         .center()
         .fill(if open { p.hover } else { Color::TRANSPARENT })
         .hover(p.hover)
@@ -140,7 +141,7 @@ pub(super) fn open_in_button<H: FilesHost + PopupHost + 'static>(
         .menu_button(menu_anchor, move |s: &mut H, tx: &mut Tx| {
             open_in_toolbar_menu(s, &rel_menu, &anchor, tx);
         })
-        .child(icon(&ic::CHEVRON_DOWN, 14.0).color(p.icon));
+        .child(icon(&ic::CHEVRON_DOWN, 16.0).color(p.icon));
     let chev = opencode_ui::focus::split_half(chev, p, 6.0, true);
     Some(
         row()
@@ -233,7 +234,7 @@ fn open_artifact_menu(
     );
 }
 
-/// Desktop's `ArtifactToolbar`: 44 tall on `layer-01`, 20 in and 12 from the end, with no rule
+/// Desktop's `ArtifactToolbar`: `BAR_H` (48) tall on `layer-01`, 20 in and 12 from the end, with no rule
 /// under it. The file's name (13 / 16 at 530); then, 12 apart, a picture's size line and the
 /// actions 8 apart: for a previewable file (`text`) its source / preview toggle and Copy
 /// content, then the `...` menu (Download, the toggle, Reveal in the file manager, Copy path and
@@ -317,7 +318,7 @@ pub(super) fn artifact_toolbar<H: FilesHost + PopupHost + 'static>(
         .child(actions);
     row()
         .w_full()
-        .h(44.0)
+        .h(BAR_H)
         .pl(20.0)
         .pr(12.0)
         .gap(12.0)

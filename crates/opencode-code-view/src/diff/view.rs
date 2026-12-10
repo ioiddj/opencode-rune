@@ -137,7 +137,7 @@ impl<S: 'static> DiffViewer<S> {
             list
         };
         if whole {
-            let root = col().key(root_key).w_full().fill(p.bg_base).child(list.children((0..count).map(|i| inner.row(s, i))));
+            let root = col().key(root_key).w_full().fill(inner.look.bg).child(list.children((0..count).map(|i| inner.row(s, i))));
             return match inner.d.notes.clone() {
                 Some(notes) => root.on_pointer_move_local(move |s: &mut S, _, tx: &mut Tx| notes.pointer_moved(s, tx)),
                 None => root,
@@ -335,7 +335,7 @@ fn wrap_diff_scroll<S: 'static>(
         .w_full()
         .grow(1.0)
         .min_h(0.0)
-        .fill(p.bg_base)
+        .fill(CodeLook::new(p).bg)
         .child(scroll)
 }
 

@@ -14,7 +14,7 @@ use std::rc::Rc;
 
 use opencode_ui::keymap::Bind;
 use opencode_ui::palette::Pal;
-use rune::{col, row, text, text_input, Color, El, Key, ScrollSpec, Tx};
+use rune::{col, row, spacer, text, text_input, Color, El, Key, ScrollSpec, Tx};
 use rune_kit::ScrollBar;
 
 use crate::CodeLook;
@@ -122,6 +122,7 @@ impl<S: 'static> CodeEditor<S> {
                 let gm = self.get_mut.clone();
                 let (save, format, lint) =
                     (self.save.clone(), self.format.clone(), self.lint.clone());
+                let look = look.clone();
                 el_button(p, key, label, false).on_press(
                     move |s: &mut S, tx: &mut Tx| match kind {
                         0 => {
@@ -131,12 +132,12 @@ impl<S: 'static> CodeEditor<S> {
                         }
                         1 => {
                             if let Some(f) = &format {
-                                do_format(s, &gm, f, tx)
+                                do_format(s, &gm, f, &look, tx)
                             }
                         }
                         _ => {
                             if let Some(f) = &lint {
-                                do_lint(s, &gm, f, tx)
+                                do_lint(s, &gm, f, &look, tx)
                             }
                         }
                     },
@@ -335,6 +336,7 @@ impl<S: 'static> CodeEditor<S> {
                                     st.set_text(new);
                                     let text = st.edit.text.clone();
                                     st.find.scan(&text);
+                                    st.rehighlight(&CodeLook::new(&pal));
                                 }
                                 Err(e) => st.find.error = Some(e),
                             }
@@ -395,6 +397,11 @@ impl<S: 'static> CodeEditor<S> {
         let lint = self.lint.clone();
         // The buffer keeps its marks between edits; only the first frame of a buffer clones
         // and lexes it. `on_input_change` rehighlights in place after every edit.
+        // Fallback retained only for buffers landed without a look (`EditorState::open` /
+        // `on_external` from the host, which have no palette to lex with): those stay
+        // unseeded until the first edit handler re-highlights, so this clone-lex is their
+        // only painted path. In-editor landings (format/replace/reload/lint) re-highlight
+        // once at landing and never reach here; builds never mutate the buffer to seed it.
         let mut shown;
         let view_edit = if st.is_seeded() {
             &st.edit
@@ -447,7 +454,7 @@ impl<S: 'static> CodeEditor<S> {
                 if Bind::EditorFormat.matches_tx(ev, tx) {
                     match &format {
                         Some(format) => {
-                            do_format(s, &gm_format, format, tx);
+                            do_format(s, &gm_format, format, &look_key, tx);
                             return true;
                         }
                         None => return false,
@@ -456,7 +463,7 @@ impl<S: 'static> CodeEditor<S> {
                 if Bind::EditorLint.matches_tx(ev, tx) {
                     match &lint {
                         Some(lint) => {
-                            do_lint(s, &gm_lint, lint, tx);
+                            do_lint(s, &gm_lint, lint, &look_key, tx);
                             return true;
                         }
                         None => return false,
@@ -495,6 +502,7 @@ impl<S: 'static> CodeEditor<S> {
                         st.edit.set_caret(at);
                         let text = st.edit.text.clone();
                         st.find.scan(&text);
+                        st.rehighlight(&CodeLook::new(&pal));
                         tx.instant();
                     })
                 })
@@ -546,7 +554,9 @@ impl<S: 'static> CodeEditor<S> {
                         .child(
                             el_button(p, "editor-reload-disk", "Reload from disk", false)
                                 .on_press(move |s: &mut S, tx: &mut Tx| {
-                                    (gm_reload)(s).reload_incoming();
+                                    let st = (gm_reload)(s);
+                                    st.reload_incoming();
+                                    st.rehighlight(&CodeLook::new(&pal));
                                     tx.instant();
                                 }),
                         );
@@ -566,12 +576,17 @@ impl<S: 'static> CodeEditor<S> {
                 };
                 bar = bar.child(text(label).font(look.mono_small).color(color));
             }
-            bar = bar.child(
+            bar = bar.child(spacer()).child(
                 text(format!("Ln {line}, Col {colno}"))
                     .font(look.mono_small)
                     .color(look.faint),
             );
-            bar
+            // Divider over the strip: path/diagnostics stay left, Ln/Col right-aligned.
+            col()
+                .key("editor-status-block")
+                .w_full()
+                .child(rune::hairline(p.border).key("editor-status-divider").w_full())
+                .child(bar)
         };
 
         col()
@@ -579,8 +594,10 @@ impl<S: 'static> CodeEditor<S> {
             .w_full()
             .h_full()
             .fill(look.bg)
-            .padding(8.0)
-            .gap(6.0)
+            // No top padding or inter-row gap: the host action row attaches directly
+            // under the plugin toolbar's divider as one header block. px keeps the
+            // code inset; the scrollbar stays inside the scroll column below.
+            .px(8.0)
             .child(toolbar)
             .children(find_row)
             .children(replace_row)
@@ -651,7 +668,13 @@ fn do_save<S: 'static>(s: &mut S, get_mut: &GetMut<S>, save: &Save<S>, tx: &mut 
     tx.instant();
 }
 
-fn do_format<S: 'static>(s: &mut S, get_mut: &GetMut<S>, format: &Format<S>, tx: &mut Tx) {
+fn do_format<S: 'static>(
+    s: &mut S,
+    get_mut: &GetMut<S>,
+    format: &Format<S>,
+    look: &CodeLook,
+    tx: &mut Tx,
+) {
     let text = get_mut(s).edit.text.clone();
     match format(s, &text) {
         Ok(new) => {
@@ -660,19 +683,27 @@ fn do_format<S: 'static>(s: &mut S, get_mut: &GetMut<S>, format: &Format<S>, tx:
             st.set_text(new);
             let text = st.edit.text.clone();
             st.find.scan(&text);
+            st.rehighlight(look);
         }
         Err(e) => get_mut(s).find.error = Some(e),
     }
     tx.instant();
 }
 
-fn do_lint<S: 'static>(s: &mut S, get_mut: &GetMut<S>, lint: &Lint<S>, tx: &mut Tx) {
+fn do_lint<S: 'static>(
+    s: &mut S,
+    get_mut: &GetMut<S>,
+    lint: &Lint<S>,
+    look: &CodeLook,
+    tx: &mut Tx,
+) {
     let text = get_mut(s).edit.text.clone();
     match lint(s, &text) {
         Ok(diags) => {
             let st = get_mut(s);
             st.find.error = None;
             st.set_diagnostics(diags);
+            st.rehighlight(look);
         }
         Err(e) => get_mut(s).hint = Some(e),
     }

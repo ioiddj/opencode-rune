@@ -43,7 +43,7 @@ const FILE_NAME: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0).tracking(-0.04
 const FILE_PATH: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.04).features("'tnum' 1, 'lnum' 1");
 const COUNT: TextStyle = TextStyle::new(11.0, 440.0).lh(11.0).tracking(0.05);
 
-/// Default per-file header chrome (`session-review-v2-file-header`, 33 tall with its bottom rule):
+/// Default per-file header chrome (`session-review-v2-file-header`, 33 tall):
 /// its status letter, the file's coloured icon, its name and folder, and `+N -M` counts.
 pub fn default_file_header(p: &Pal, path: &str, status: FileStatus, adds: usize, dels: usize) -> El {
     let (letter, color) = match status {
@@ -78,8 +78,6 @@ pub fn default_file_header(p: &Pal, path: &str, status: FileStatus, adds: usize,
         .gap(8.0)
         .center_y()
         .fill(p.bg_base)
-        .border_sides([0.0, 0.0, 1.0, 0.0], p.border)
-        .border_layout()
         .child(title)
         .child(counts)
 }
@@ -111,6 +109,9 @@ fn number_cell_base(
         .pr(l.adv)
         .justify_end()
         .items_start()
+        // The editor's small number face centred in the 24 pt row (a top inset, not
+        // `center_y`, so a wrapped row's number stays on its first line).
+        .pt((LINE_H - l.mono_small.line_height) / 2.0)
         .children(bar(l, kind));
     if let Some(n) = n {
         let color = if selected {
@@ -118,7 +119,7 @@ fn number_cell_base(
         } else {
             tints(l, kind).map_or(l.faint, |t| t.number)
         };
-        c = c.child(text(n.to_string()).font(l.mono).color(color));
+        c = c.child(text(n.to_string()).font(l.mono_small).color(color));
     }
     let at = n.map(|num| LineRef::new(side, num)).or_else(|| {
         let other = if side == Side::Old { Side::New } else { Side::Old };
@@ -281,10 +282,10 @@ pub(super) fn note_row(l: &CodeLook, st: &DiffDocState, f: usize, sticky_x: bool
 }
 
 #[allow(clippy::too_many_arguments)]
-fn file_header_wrap(pal: &Pal, st: &DiffDocState, f: usize, sticky: bool, sticky_x: bool, full_path: &str, adds: usize, dels: usize, inner: El) -> El {
-    // Hug `inner`'s device-snapped border height (33 pt at 1x, 49 px = 32.67 pt at 1.5x) rather
-    // than forcing `HEADER_H` (33 pt = 49.5 px), which leaves a 1-device-px gap below the border
-    // and shifts every diff line down 1 px at 1.5x (`session-review-v2.css:372, 374`).
+fn file_header_wrap(st: &DiffDocState, sticky: bool, sticky_x: bool, full_path: &str, adds: usize, dels: usize, inner: El) -> El {
+    // Hug `inner`'s device-snapped height (33 pt at 1x, 49 px = 32.67 pt at 1.5x) rather
+    // than forcing `HEADER_H` (33 pt = 49.5 px), which leaves a 1-device-px gap below the
+    // header and shifts every diff line down 1 px at 1.5x (`session-review-v2.css:372, 374`).
     let mut h = col()
         .w_full()
         .role("heading")
@@ -296,13 +297,6 @@ fn file_header_wrap(pal: &Pal, st: &DiffDocState, f: usize, sticky: bool, sticky
         }
     }
     h = h.child(inner);
-    // Stacked under a rendered file before it (never on the first rendered file, including
-    // single-file preview where `st.only == Some(f)` and `f > 0`), pin a 1 pt top rule so it does
-    // not shift `inner` down 1 pt and clip its bottom border (`session-review-v2.css:374`).
-    let has_prev = !sticky && st.rows.first() != Some(&super::state::DiffRow::File(f as u32));
-    if has_prev {
-        h = h.child(el().key("top-rule").pin(Some(0.0), Some(0.0), Some(0.0), None).h(1.0).fill(pal.border));
-    }
     h
 }
 
@@ -504,7 +498,7 @@ impl<S: 'static> Inner<S> {
         // The header drags the file's changes out as a `.patch` (a chat, an issue, `git apply`).
         let get = self.d.get.clone();
         inner = inner.drag_out(move |s: &S| get(s).files().get(f).and_then(patch_drag));
-        file_header_wrap(&self.pal, st, f, sticky, self.sticky_x, full_path, adds, dels, inner)
+        file_header_wrap(st, sticky, self.sticky_x, full_path, adds, dels, inner)
     }
 }
 

@@ -241,8 +241,8 @@ fn wrap_scroll<S: 'static>(
             .child(list)
             .scroll_bars_xy_styled(bar, bar.horizontal().track_offset(gutter_w, 0.0))
     };
-    // The rows on `background-stronger`, the panel's own background under them.
-    col().key(root_key).w_full().grow(1.0).min_h(0.0).fill(p.bg_base).child(scroll)
+    // The rows and the root under them share the editor's `code_bg` (`look.bg`).
+    col().key(root_key).w_full().grow(1.0).min_h(0.0).fill(CodeLook::new(p).bg).child(scroll)
 }
 
 fn row_matches_hash(st: &CodeDocState, n: u32) -> u64 {
@@ -263,7 +263,10 @@ fn gutter_base(l: &CodeLook, st: &CodeDocState, n: u32, fill: Color, num_color: 
         .pr(l.adv)
         .justify_end()
         .items_start()
-        .child(text(n.to_string()).font(l.mono).color(num_color));
+        // The editor's small number face centred in the 24 pt row (a top inset, not
+        // `center_y`, so a wrapped row's number stays on its first line).
+        .pt((LINE_H - l.mono_small.line_height) / 2.0)
+        .child(text(n.to_string()).font(l.mono_small).color(num_color));
     // Keep the opaque fill on all unwrapped gutters so row hover never flips across resize;
     // only attach `sticky_left(0.0)` when horizontal scrolling can actually occur.
     if !st.wrap() {

@@ -211,8 +211,7 @@ pub fn files_main<H: FilesHost + PopupHost + 'static>(
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .child(toolbar)
-        .child(el().w_full().h(0.5).fill(p.border_muted));
+        .child(toolbar);
     out.child(code_area(s, p, session_id, ws, path, false, notes))
 }
 

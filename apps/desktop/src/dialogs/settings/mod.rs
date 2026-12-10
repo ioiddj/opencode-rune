@@ -2,6 +2,7 @@
 
 pub use opencode_feature_settings::*;
 
+mod config_editor;
 mod feature;
 mod updater_fallback;
 mod stories;
@@ -261,6 +262,10 @@ impl SettingsHost for App {
         Some(crate::glitch::settings_section(self, p))
     }
 
+    fn config_editor(&self, p: &Pal, server: &ServerKey, text: &str) -> Option<El> {
+        Some(config_editor::editor(self, p, server, text))
+    }
+
     fn about_info(&self) -> AboutInfo {
         AboutInfo {
             version: crate::updater::display_version(self),
@@ -310,6 +315,27 @@ impl SettingsHost for App {
 
     fn set_model_visibility(&mut self, key: &str, visible: bool) {
         self.composer_ext.pickers.prefs.set_visibility([key], visible);
+    }
+
+    fn model_exhausted(&self, model: &Model) -> bool {
+        <App as crate::pickers::PickerHost>::model_exhausted(self, model)
+    }
+
+    fn local_default_model(&self) -> String {
+        self.composer_ext.pickers.prefs.default_model.clone().unwrap_or_default()
+    }
+
+    fn set_local_default_model(&mut self, value: String) {
+        self.composer_ext.pickers.prefs.set_default_model((!value.is_empty()).then_some(value));
+    }
+
+    fn on_default_model_changed(&mut self, key: &ServerKey, value: &str) {
+        if *key != self.active_server_key() {
+            return;
+        }
+        // Defensive (other callers): project onto Rune-local prefs only. `catalog.configured`
+        // stays server truth (from `/api/config` via `load_config`), never written here.
+        self.composer_ext.pickers.prefs.set_default_model((!value.is_empty()).then_some(value.to_owned()));
     }
 
     fn sync_mcp(&mut self, dir: &str) {

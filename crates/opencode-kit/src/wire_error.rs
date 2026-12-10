@@ -108,6 +108,20 @@ impl WireError {
     }
 }
 
+/// Whether error text is a provider's refusal of a forced tool choice: `only "auto" is
+/// supported for tool_choice. "none", "required", and named function choices are not currently
+/// supported`. The server sends `toolChoice: "none"` on a helper path and the endpoint rejects
+/// every non-`"auto"` choice, before any inference. Normalized (lowercased, curly quotes
+/// straightened) text match, mirroring [`WireError::is_invalid_cursor_error`]'s message arm.
+pub fn is_tool_choice_error(text: &str) -> bool {
+    let normalized: String = text
+        .chars()
+        .map(|c| if matches!(c, '\u{2018}' | '\u{2019}' | '\u{201c}' | '\u{201d}') { '"' } else { c })
+        .collect::<String>()
+        .to_lowercase();
+    normalized.contains("tool_choice") && normalized.contains("auto")
+}
+
 impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.method.is_empty() {

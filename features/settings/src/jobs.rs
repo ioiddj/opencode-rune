@@ -111,10 +111,17 @@ pub enum SettingsRequest {
     LoadDefaultModel {
         key: ServerKey,
     },
-    SetDefaultModel {
+    LoadConfigDoc {
         key: ServerKey,
-        value: String,
-        previous: String,
+        directory: Option<String>,
+    },
+    SaveConfigDoc {
+        key: ServerKey,
+        directory: Option<String>,
+        shell: String,
+        title_model: String,
+        /// Verbatim `agents` object (Text mode); `None` keeps the Form's title-model-only body.
+        agents: Option<Value>,
     },
     InspectWorktree {
         attempt: u64,
@@ -234,9 +241,15 @@ pub enum SettingsReply {
         key: ServerKey,
         current: Option<String>,
     },
-    DefaultModelSaved {
+    ConfigDocLoaded {
         key: ServerKey,
-        previous: String,
+        scope: Option<String>,
+        global: Value,
+        scoped: Option<Value>,
+        effective: Value,
+    },
+    ConfigDocSaved {
+        key: ServerKey,
         failed: Option<WireError>,
     },
     WorktreeInspected {
@@ -445,11 +458,39 @@ pub fn execute_request(srv: &Server, request: SettingsRequest) -> SettingsReply 
             let current = config.as_ref().and_then(Value::as_array).map(|entries| extract_global_model(entries));
             SettingsReply::DefaultModelLoaded { key, current }
         }
-        SettingsRequest::SetDefaultModel { key, value, previous } => {
-            let model = if value.is_empty() { Value::Null } else { Value::String(value) };
-            let body = json!({ "model": model });
+        SettingsRequest::LoadConfigDoc { key, directory } => {
+            // `GET /api/config` entries (the kit client's `config_entries` shape: global with no
+            // param, directory-scoped with `?location[directory]=…`); merged per `pages::config`.
+            let global_entries = srv.config_entries(None).ok().and_then(|ep| ep.into_option()).unwrap_or_default();
+            let dir_entries = directory
+                .as_deref()
+                .filter(|d| !d.is_empty())
+                .map(|d| srv.config_entries(Some(d)).ok().and_then(|ep| ep.into_option()).unwrap_or_default());
+            let global = crate::pages::config::merged_document(&global_entries, true);
+            let effective = match &dir_entries {
+                Some(entries) => crate::pages::config::merged_document(entries, false),
+                None => crate::pages::config::merged_document(&global_entries, false),
+            };
+            let scoped = dir_entries.as_ref().map(|entries| crate::pages::config::scoped_document(entries));
+            SettingsReply::ConfigDocLoaded { key, scope: directory, global, scoped, effective }
+        }
+        SettingsRequest::SaveConfigDoc { key, directory: _, shell, title_model, agents } => {
+            // Scoped-write probe verdict GLOBAL-ONLY (204 under `?directory=` wrote the global
+            // document): never append `?directory=`; the patch always writes the global document.
+            // The server write schema is ONLY `{shell, agents}` (`Config.Patch`): Text mode passes
+            // its parsed `agents` object through as-is; the Form sends only `agents.title.model`.
+            let body = match agents {
+                Some(agents) => json!({
+                    "shell": if shell.is_empty() { Value::Null } else { Value::String(shell) },
+                    "agents": agents,
+                }),
+                None => json!({
+                    "shell": if shell.is_empty() { Value::Null } else { Value::String(shell) },
+                    "agents": { "title": { "model": if title_model.is_empty() { Value::Null } else { Value::String(title_model) } } },
+                }),
+            };
             let failed = srv.write("PATCH", "/api/experimental/config", Some(body)).err();
-            SettingsReply::DefaultModelSaved { key, previous, failed }
+            SettingsReply::ConfigDocSaved { key, failed }
         }
         SettingsRequest::InspectWorktree { attempt, directory, project_worktree, active, linked } => {
             let inspection = worktrees::inspect_on_server(srv, &directory, &project_worktree, active.as_deref(), linked);
@@ -650,20 +691,30 @@ pub fn apply_reply(host: &mut dyn SettingsHost, reply: SettingsReply, tx: &mut T
             }
         }
         SettingsReply::DefaultModelLoaded { key, current } => {
-            if let Some(current) = current {
+            // Displayed value: Rune's local default when set, else the server's configured
+            // `model`. A failed server read (`None`) still shows a set local default.
+            let local = host.local_default_model();
+            let shown = if !local.is_empty() { Some(local) } else { current };
+            if let Some(shown) = shown {
                 tx.instant();
-                host.settings_pages_mut().default_model.values.insert(key, current);
+                host.settings_pages_mut().default_model.values.insert(key, shown);
             }
         }
-        SettingsReply::DefaultModelSaved { key, previous, failed } => {
-            if let Some(e) = failed {
-                tx.instant();
-                host.settings_pages_mut().default_model.values.insert(key, previous);
-                host.toast_failed_wire(t!("common.requestFailed").into(), &e);
-            } else {
-                tx.instant();
-                let current = host.settings_pages().default_model.values.get(&key).cloned().unwrap_or_default();
-                host.on_default_model_changed(&key, &current);
+        SettingsReply::ConfigDocLoaded { key, global, scoped, effective, .. } => {
+            tx.instant();
+            crate::pages::config::apply_loaded(&mut host.settings_pages_mut().config, key, global, scoped, effective);
+        }
+        SettingsReply::ConfigDocSaved { key, failed } => {
+            match failed {
+                Some(e) => {
+                    tx.instant();
+                    host.settings_pages_mut().config.errors.insert(key, e.to_string());
+                    host.toast_failed_wire(t!("common.requestFailed").into(), &e);
+                }
+                None => {
+                    host.settings_pages_mut().config.errors.remove(&key);
+                    host.toast_say(t!("settings.config.saved").into(), String::new());
+                }
             }
         }
         SettingsReply::WorktreeInspected { attempt, inspection } => {

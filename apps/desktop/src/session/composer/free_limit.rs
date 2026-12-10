@@ -130,9 +130,24 @@ fn dispatch(s: &mut App, event: Event) -> bool {
 /// at most once each before falling through.
 fn try_failover(s: &mut App) -> bool {
     use session_view::pickers::PickerHost as _;
+    if !s.settings.exhausted_model_swap {
+        return false;
+    }
     let failed_provider = s.selection().model.provider.clone();
     if failed_provider.is_empty() || !matches!(*s.route, Route::Session { .. }) {
         return false;
+    }
+    // Automatic failover is not a user pick, so it must not stick across agent switches.
+    let scope = s.picker_scope();
+    let was_picked = s.composer_ext.pickers.has_picked_model(&scope);
+    if let Some(swap) = s.swap_candidate()
+        && swap.provider != failed_provider
+    {
+        let key = format!("{}:{}", swap.provider, swap.id);
+        if s.apply_selection_for(session_view::pickers::Kind::Model, &key) {
+            if !was_picked { s.composer_ext.pickers.clear_picked_model(&scope); }
+            return true;
+        }
     }
     let pickers = &s.composer_ext.pickers;
     let connected = |p: &str| pickers.catalog.provider_order.is_empty() || pickers.catalog.provider_order.iter().any(|x| x == p);
@@ -143,7 +158,9 @@ fn try_failover(s: &mut App) -> bool {
         .find(|m| m.free && m.provider != failed_provider && connected(&m.provider) && !s.model_exhausted(m));
     let Some(cand) = candidate else { return false };
     let key = format!("{}:{}", cand.provider, cand.id);
-    s.apply_selection_for(session_view::pickers::Kind::Model, &key)
+    let applied = s.apply_selection_for(session_view::pickers::Kind::Model, &key);
+    if applied && !was_picked { s.composer_ext.pickers.clear_picked_model(&scope); }
+    applied
 }
 
 /// Records a `provider.free-limit` step failure from any session (`free-limit-panel.tsx:28-34`).
@@ -176,13 +193,32 @@ pub(crate) fn active(s: &App) -> bool {
 
 /// Whether the free limit panel stands in place of the session composer (`region.tsx:613-620`).
 pub(crate) fn replaces_composer(s: &App) -> bool {
-    matches!(*s.route, Route::Session { .. }) && !s.dock_shown() && active(s)
+    use session_view::pickers::PickerHost as _;
+    matches!(*s.route, Route::Session { .. })
+        && !s.dock_shown()
+        && active(s)
+        && !(s.settings.exhausted_model_swap && {
+            let model = s.selection().model;
+            !model.id.is_empty() && !s.model_is_exhausted(&model)
+        })
 }
 
 /// Hydrates persisted free-limit state once storage is ready and wakes once when an active limit
 /// expires (zero idle wakes when inactive or when a paid provider is connected).
 fn poll(s: &mut App, _now: f64, tx: &mut Tx) -> bool {
+    use session_view::pickers::PickerHost as _;
     let state = s.kernel.slots.get(&FREE_LIMIT).state;
+    // A session still on an exhausted model swaps off it here, so the swap lands without
+    // waiting for another refusal; applying it changes the selection, ending the attempt.
+    if matches!(state, State::Active { .. })
+        && s.settings.exhausted_model_swap
+        && matches!(*s.route, Route::Session { .. })
+    {
+        let model = s.selection().model;
+        if !model.id.is_empty() && s.model_is_exhausted(&model) && try_failover(s) {
+            return true;
+        }
+    }
     match state {
         State::Unloaded => {
             if s.persists() && !crate::storage::is_ready() {
@@ -250,6 +286,8 @@ pub(crate) fn panel(s: &App, p: &Pal) -> El {
     };
     let subscribe_label = t!("session.freeLimit.subscribe");
     let connect_label = t!("session.freeLimit.connect");
+    // Go windows are only published to subscribers, so a subscribed user has nothing to buy.
+    let subscribed = s.plugins.go_usage().is_some();
 
     let subscribe = row()
         .key("session-free-limit-subscribe")
@@ -304,7 +342,11 @@ pub(crate) fn panel(s: &App, p: &Pal) -> El {
                 .child(text(t!("session.freeLimit.title")).font(UI_MED).color(p.text))
                 .child(text(description).font(UI.features("\"tnum\"")).color(p.muted).wrap()),
         )
-        .child(row().w_full().justify_end().center_y().gap(6.0).child(subscribe).child(connect))
+        .child(if subscribed {
+            row().w_full().justify_end().center_y().gap(6.0).child(connect)
+        } else {
+            row().w_full().justify_end().center_y().gap(6.0).child(subscribe).child(connect)
+        })
 }
 
 /// Kernel feature registration for the Free Limit Reached panel.

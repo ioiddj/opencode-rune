@@ -56,7 +56,7 @@ pub fn parse_title_model_ref(raw: &str) -> Option<TitleModelRef> {
 
 /// Formats a config `agents.title.model` value (string or `{ providerID, model, variant? }`)
 /// into the canonical string form (`formatConfigModelSelection`, `title-model.ts:22-28`).
-fn format_config_value(v: &Value) -> String {
+pub(crate) fn format_config_value(v: &Value) -> String {
     if let Some(s) = v.as_str() {
         return s.trim().to_owned();
     }
@@ -146,7 +146,9 @@ pub fn load_default(s: &mut dyn SettingsHost) {
     });
 }
 
-/// Optimistically sets the global `model` default and writes `PATCH /api/experimental/config`.
+/// Optimistically sets Rune's local default model. The server's `PATCH /api/experimental/config`
+/// accepts only `{shell, agents}` and silently drops a top-level `model`, so the pick is kept
+/// locally (`""` clears it ⇒ Automatic ⇒ the server-configured default applies in the picker).
 pub fn select_default(s: &mut dyn SettingsHost, value: String) {
     let key = s.settings_pages().server.key.clone();
     let previous = s
@@ -158,10 +160,7 @@ pub fn select_default(s: &mut dyn SettingsHost, value: String) {
     if previous == value {
         return;
     }
-    s.spawn_job(SettingsJob::ForServer {
-        server: key.clone(),
-        request: SettingsRequest::SetDefaultModel { key, value, previous },
-    });
+    s.set_local_default_model(value);
 }
 
 fn capitalize(s: &str) -> String {
@@ -172,7 +171,7 @@ fn capitalize(s: &str) -> String {
     }
 }
 
-fn build_menu(s: &dyn SettingsHost, current: &str, title: String, automatic: String, prefix: &str) -> Menu {
+pub(crate) fn build_menu(s: &dyn SettingsHost, current: &str, title: String, automatic: String, prefix: &str) -> Menu {
     let mut menu = Menu::new(title)
         .align(Align::End)
         .gap(4.0)
@@ -234,7 +233,7 @@ fn build_menu(s: &dyn SettingsHost, current: &str, title: String, automatic: Str
 
 /// One model-choice card on Settings > Models (title generation, or the global default):
 /// a trigger naming the current pick beside its reset, opening the grouped model menu.
-fn model_section<H: SettingsHost + PopupHost + 'static>(
+pub(crate) fn model_section<H: SettingsHost + PopupHost + 'static>(
     s: &H,
     p: &Pal,
     anchor: &str,

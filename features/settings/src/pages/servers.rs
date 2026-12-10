@@ -82,6 +82,7 @@ pub fn load(s: &mut dyn SettingsHost) {
             request: SettingsRequest::LoadServerShells { key },
         });
     }
+    super::config::load(s);
 }
 
 /// The shell the global config sets: the last document's before the first folder's.
@@ -197,6 +198,9 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
             };
             body = body.child(col().key(format!("settings-server-{}", server.key)).role("region").label(server.name.clone()).w_full().child(card(p, vec![row])));
         }
+    }
+    if servers.iter().any(|x| x.key == *selected && x.availability.pages_connection().is_some()) {
+        body = body.child(super::config::section(s, p));
     }
     body = body.children(s.plugin_sections_for_page(p, "servers"));
     page_with(p, "settings-servers-page", header_with(p, title, t!("settings.servers.description"), Some(add)), body, true)

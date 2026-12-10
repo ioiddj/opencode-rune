@@ -141,7 +141,7 @@ pub const PREFERENCES: &[PreferenceRow] = &[
                 ("window-bottom".to_owned(), t!("rune.progress.mount.windowBottom").to_owned()),
             ]
         },
-        ChoiceCurrent::Static(|s| s.progress_mount().to_owned()),
+        ChoiceCurrent::Static(|s| s.progress_mount()),
         ChoiceWrite::Host(pick_progress_mount),
     )
     .keywords("progress mount chat timeline window bottom strip")
@@ -173,6 +173,15 @@ pub const PREFERENCES: &[PreferenceRow] = &[
         |x, on| x.snooze_tabs = Some(on),
     )
     .keywords("snooze later remind hide tabs away come back timer"),
+    PreferenceRow::switch(
+        PreferencePage::Experimental,
+        PreferenceKey::new("settings-tool-choice-recovery", "tool-choice-recovery-switch"),
+        key!("settings.experimental.toolChoiceRecovery.title"),
+        key!("settings.experimental.toolChoiceRecovery.description"),
+        |s| s.new_navigation.recover_tool_choice,
+        |x, on| x.new_navigation.recover_tool_choice = on,
+    )
+    .keywords("tool choice auto none required resend recovery provider error"),
     #[cfg(target_os = "macos")]
     PreferenceRow::switch(
         PreferencePage::Experimental,

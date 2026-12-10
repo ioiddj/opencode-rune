@@ -4,6 +4,7 @@
 
 pub mod about;
 pub mod appearance;
+pub mod config;
 pub mod console_link;
 pub mod experimental;
 pub mod extensions;
@@ -204,6 +205,8 @@ pub struct State {
     pub projects: projects::State,
     pub worktrees: worktrees::State,
     pub servers: servers::State,
+    /// Servers' "OpenCode configuration" section: per-server global/effective config documents.
+    pub config: config::State,
     /// The server the per-server pages show, and their Retry while it can't be reached.
     pub server: servers::Scope,
     /// Preferences' Timeline section.
@@ -228,6 +231,7 @@ impl State {
         self.fonts.blur();
         self.theme_picker.blur();
         self.shortcuts.filter.focused = false;
+        self.config.blur();
         self.projects.filter.focused = false;
         self.project.name.focused = false;
         self.project.startup.focused = false;

@@ -88,15 +88,30 @@ pub fn recall_on_limit(host: &mut dyn RewindHost, session: &str, data: &Value) -
     let Some(assistant_id) = data["assistantMessageID"].as_str().filter(|id| !id.is_empty()) else {
         return false;
     };
+    recall_failed_prompt(host, session, assistant_id, assistant_id)
+}
+
+/// `session.step.failed` with a provider `tool_choice` refusal (see
+/// `opencode_kit::wire_error::is_tool_choice_error`): the same once-only prompt recall as a
+/// limit refusal, keyed by `fingerprint` (session id + error-message hash) instead of the
+/// assistant message, so one failure recovers at most once.
+pub fn recall_on_tool_choice(host: &mut dyn RewindHost, session: &str, data: &Value, fingerprint: &str) -> bool {
+    let Some(assistant_id) = data["assistantMessageID"].as_str().filter(|id| !id.is_empty()) else {
+        return false;
+    };
+    recall_failed_prompt(host, session, assistant_id, fingerprint)
+}
+
+fn recall_failed_prompt(host: &mut dyn RewindHost, session: &str, assistant_id: &str, fingerprint: &str) -> bool {
     {
         let recalled = &mut host.rewind_mut().recalled;
-        if recalled.contains(assistant_id) {
+        if recalled.contains(fingerprint) {
             return false;
         }
         if recalled.len() >= 128 {
             recalled.clear();
         }
-        recalled.insert(assistant_id.to_owned());
+        recalled.insert(fingerprint.to_owned());
     }
     let current = host.capture_draft(session);
     if !current.entry.text.is_empty()

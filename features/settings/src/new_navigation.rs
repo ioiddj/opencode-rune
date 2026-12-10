@@ -289,6 +289,9 @@ pub struct NavigationSettings {
     pub archived: bool,
     pub running_at_bottom: bool,
     pub auto_archive: AutoArchive,
+    /// Automatically resend a prompt once when a provider rejects a forced tool choice
+    /// (`tool_choice`); default on, Experimental opt-out.
+    pub recover_tool_choice: bool,
 }
 
 impl Default for NavigationSettings {
@@ -307,6 +310,7 @@ impl Default for NavigationSettings {
             archived: false,
             running_at_bottom: false,
             auto_archive: AutoArchive::Never,
+            recover_tool_choice: true,
         }
     }
 }
@@ -335,6 +339,7 @@ impl NavigationSettings {
             "archived": self.archived,
             "runningAtBottom": self.running_at_bottom,
             "autoArchive": self.auto_archive.name(),
+            "recoverToolChoice": self.recover_tool_choice,
         });
         if let Some(layout) = &self.row_layout {
             obj["rowLayout"] = layout.to_json();
@@ -365,6 +370,7 @@ impl NavigationSettings {
             archived: v["archived"].as_bool().unwrap_or(d.archived),
             running_at_bottom: v["runningAtBottom"].as_bool().unwrap_or(d.running_at_bottom),
             auto_archive: AutoArchive::parse(v["autoArchive"].as_str()),
+            recover_tool_choice: v["recoverToolChoice"].as_bool().unwrap_or(d.recover_tool_choice),
         }
     }
 }

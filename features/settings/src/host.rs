@@ -319,6 +319,16 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
         let _ = p;
         None
     }
+    /// Host-built text editor for the Global config document (Settings › Servers ›
+    /// "OpenCode configuration", Text mode), seeded with `text` (the pretty-printed
+    /// global document for `server`); `None` keeps the Form.
+    fn config_editor(&self, _p: &Pal, _server: &ServerKey, _text: &str) -> Option<El> {
+        None
+    }
+    /// One-line note shown under the config text editor after a save; `None` shows nothing.
+    fn config_save_note(&self) -> Option<String> {
+        None
+    }
 
     // ── About & copy feedback ─────────────────────────────────────────────────────────────────
 
@@ -370,6 +380,13 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn model_exhausted(&self, _model: &Model) -> bool {
         false
     }
+    /// Rune-local default model (`provider/id#variant`), or `""` when unset (Automatic). The
+    /// server's config PATCH drops a top-level `model`, so the pick lives locally and is
+    /// consulted before the server-configured default (`pickers::Pickers::fallback_model_excluding`).
+    fn local_default_model(&self) -> String {
+        String::new()
+    }
+    fn set_local_default_model(&mut self, _value: String) {}
     fn set_exhausted_model_swap(&mut self, on: bool) {
         let before = self.settings().to_json();
         self.settings_mut().exhausted_model_swap = on;
@@ -577,8 +594,8 @@ pub trait SettingsHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback +
     fn on_server_shell_changed(&mut self, key: &ServerKey) {
         let _ = key;
     }
-    /// Invoked after `SetDefaultModel` saves the server's global default model so the host can
-    /// project it onto the picker catalog immediately.
+    /// Compatibility hook: invoked with a default-model change so the host can project it onto
+    /// Rune-local picker prefs. The server-configured default itself is never written here.
     fn on_default_model_changed(&mut self, _key: &ServerKey, _value: &str) {}
 
     // ── Shell navigation, focus, toasts, jobs & overlays ──────────────────────────────────────

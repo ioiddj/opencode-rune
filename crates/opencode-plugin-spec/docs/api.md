@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.19)
+# OpenCode plugin API reference (contract 1.20)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.19`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.20`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -69,7 +69,7 @@ What a plugin half's setup function receives.
 | `CreateEditor` | `(initial?: string) => Editor` | A host-owned text field's content. The n-th editor a setup creates is the same field after a hot reload. |
 | `BindHotState` | `(save: () => any, load: (state: any) => void) => void` | Carries plain data across a hot reload: the host calls `save` on the old code and `load` on the new. |
 | `services` | `WindowServices` | Lazy host services map for destructuring (`const { Server, I18n } = ctx.services`). |
-| `GetService` | `(name) => <Name>Service` | One of: [`Sessions`](#sessions), [`Models`](#models), [`Server`](#server), [`Servers`](#servers), [`Http`](#http), [`Process`](#process), [`Store`](#store), [`Contracts`](#contracts), [`Console`](#console), [`Toast`](#toast), [`Popover`](#popover), [`Dialog`](#dialog), [`Tabs`](#tabs), [`Menu`](#menu), [`Layout`](#layout), [`Links`](#links), [`Commands`](#commands), [`Theme`](#theme), [`App`](#app), [`System`](#system), [`Notifications`](#notifications), [`Workspace`](#workspace), [`Diff`](#diff), [`Terminal`](#terminal), [`Browser`](#browser), [`Composer`](#composer), [`Office`](#office), [`Updater`](#updater), [`Diagnostics`](#diagnostics), [`Power`](#power), [`Qr`](#qr), [`Images`](#images), [`Video`](#video), [`Audio`](#audio), [`I18n`](#i18n), [`WebSocket`](#websocket), [`Plugins`](#plugins), [`Embeds`](#embeds), [`Windows`](#windows), [`Timeline`](#timeline), [`Comments`](#comments), [`Secrets`](#secrets). |
+| `GetService` | `(name) => <Name>Service` | One of: [`Sessions`](#sessions), [`Models`](#models), [`Server`](#server), [`Servers`](#servers), [`Http`](#http), [`Process`](#process), [`Store`](#store), [`Contracts`](#contracts), [`Console`](#console), [`Toast`](#toast), [`Popover`](#popover), [`Dialog`](#dialog), [`Tabs`](#tabs), [`Menu`](#menu), [`Layout`](#layout), [`Links`](#links), [`Commands`](#commands), [`Theme`](#theme), [`App`](#app), [`System`](#system), [`Notifications`](#notifications), [`Workspace`](#workspace), [`Diff`](#diff), [`Terminal`](#terminal), [`Browser`](#browser), [`Composer`](#composer), [`Office`](#office), [`Updater`](#updater), [`Diagnostics`](#diagnostics), [`Power`](#power), [`Qr`](#qr), [`Images`](#images), [`Video`](#video), [`Audio`](#audio), [`I18n`](#i18n), [`WebSocket`](#websocket), [`Plugins`](#plugins), [`Embeds`](#embeds), [`Windows`](#windows), [`Timeline`](#timeline), [`Progress`](#progress), [`Comments`](#comments), [`Secrets`](#secrets). |
 | `AddCommand` | `(spec: CommandSpec) => Contribution` | Adds a command to the palette, its keybind and its slash command. |
 | `AddPanel` | `(spec: PanelSpec) => Contribution` | Adds a panel: tabs in the session's side region. |
 | `AddSetting` | `(spec: SettingSpec) => Contribution` | Adds a row to Settings › Plugins. |
@@ -727,6 +727,15 @@ Read-only session timeline turns, visible message anchor tracking, and programma
 | `.Changed` | `Signal<[]>` | Fires when the active session's turn list changes. |
 | `.ActiveMessageChanged` | `Signal<[string \| undefined]>` | Fires with the new visible anchor message id (or `null \| undefined`) when the active timeline anchor changes. |
 
+### Progress
+
+Report standardized run progress (docs/progress-events.md) rendered at the configured mount: percent, current task, file operations, and lifecycle. Gated by Settings › Experimental › Progress events. Halves: window. Since 1.20.
+
+| Member | Type | Description |
+|---|---|---|
+| `.Report` | `(event: ProgressEvent) => void` | Fold one progress event into its run card at the chat, timeline-end, or window-bottom mount. |
+| `.Clear` | `(run: string) => boolean` | Remove one run's card. Returns false when no such run is showing or was reported by this half. |
+
 ### Comments
 
 Inline draft line comments unified with the host's code and diff comment store. Halves: window. Since 1.15.
@@ -1030,6 +1039,7 @@ A fixed place in the app's shell that a slot fills.
 | `"new-session.composer.after"` | Rendered directly below the new-session (draft) composer. Receives `{ server?, directory? }`. Since 1.14. |
 | `"session.message.footer"` | Rendered beneath each assistant turn in the session timeline. Receives `{ sessionId, messageId, model?, provider?, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, cost, steps, completed }`. Since 1.14. |
 | `"session.message.menu"` | Custom rows appended to a timeline message's action and context menu. Receives `{ sessionId, messageId, role, text }`. Since 1.14. |
+| `"session.timeline.end"` | Rendered at the end of the session timeline, after the last turn. Receives `{ sessionId }`. Since 1.20. |
 | `"sidebar.section"` | Rendered as a custom section in the left navigation sidebar. Receives `{ server?, directory? }`. Since 1.14. |
 | `"sidebar.header"` | Compact action area in the left navigation sidebar header. Receives `{ server?, directory? }`. Since 1.15. |
 | `"window.overlay"` | A full-window overlay layer drawn above window chrome (for splash screens, HUDs and visual effects). Receives `{ server?, directory?, sessionId? }`. Since 1.14. |
@@ -4953,6 +4963,32 @@ Options for `Timeline.ScrollToMessage`.
 | Field | Type | Description |
 |---|---|---|
 | `highlight` | `boolean \| undefined` | When true, briefly pulse-highlights the target message after scrolling. Since 1.15. |
+
+### ProgressEvent
+
+One standardized progress event (`docs/progress-events.md`), reported through `Progress.Report`.
+
+| Field | Type | Description |
+|---|---|---|
+| `type` | `string` | The event type: `run.started`, `progress`, `task`, `file.op`, `log`, or `run.completed`. Since 1.20. |
+| `run` | `string` | Run identifier grouping events into one card. Since 1.20. |
+| `percent` | `number \| undefined` | Completion 0–100 for `progress` (and per-operation for `file.op`); clamped by the host. Since 1.20. |
+| `task` | `string \| undefined` | Current task label for `progress`/`task`. Since 1.20. |
+| `detail` | `string \| undefined` | Secondary line under the task. Since 1.20. |
+| `op` | `string \| undefined` | File operation kind for `file.op`: `copy`, `move`, `write`, `delete`, `read`. Since 1.20. |
+| `src` | `string \| undefined` | `file.op` source path. Since 1.20. |
+| `dst` | `string \| undefined` | `file.op` target path. Since 1.20. |
+| `level` | `string \| undefined` | `log` level: `info` (default), `warn`, or `error`. Since 1.20. |
+| `message` | `string \| undefined` | `log` message text. Since 1.20. |
+| `status` | `string \| undefined` | `task` status (`running`/`done`/`failed`) or `run.completed` outcome (`ok`/`failed`/`cancelled`). Since 1.20. |
+| `summary` | `string \| undefined` | Final line shown on a completed card. Since 1.20. |
+| `title` | `string \| undefined` | `run.started` card title (defaults to the run id). Since 1.20. |
+| `mount` | `string \| undefined` | `run.started` mount: `chat` (default), `timeline`, or `window-bottom`. Since 1.20. |
+| `sessionId` | `string \| undefined` | Pin the card to one session's chat/timeline; absent shows wherever relevant. Since 1.20. |
+| `ts` | `number \| undefined` | Emitter timestamp in ms epoch; ingest time is used when absent. Since 1.20. |
+| `etaMs` | `number \| undefined` | Remaining-time estimate in ms (additive; absent reads as none). Since 1.20. |
+| `nextTask` | `string \| undefined` | The queued next task label, after the current one. Since 1.20. |
+| `queue` | `string[] \| undefined` | Queued task labels behind the current task, in order. Since 1.20. |
 
 ### GhostTextOptions
 

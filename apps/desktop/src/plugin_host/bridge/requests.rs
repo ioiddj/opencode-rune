@@ -581,6 +581,12 @@ fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, tx: &mut Tx
         Request::ScrollToMessage { session_id, message_id, highlight } => {
             services::timeline::scroll_to_message(app, session_id, message_id, highlight, tx);
         }
+        Request::ProgressReport(event) => crate::surfaces::progress::apply_report(app, event, tx),
+        Request::ProgressClear { run } => {
+            if app.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).clear(&run) {
+                tx.instant();
+            }
+        }
         Request::Announce { message, assertive } => {
             let region = if assertive { rune::LiveRegion::Assertive } else { rune::LiveRegion::Polite };
             app.kernel.slots.get_mut(&crate::speech::SPEECH).say(message, region);

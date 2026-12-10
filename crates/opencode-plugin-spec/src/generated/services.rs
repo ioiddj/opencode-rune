@@ -683,6 +683,18 @@ pub static TIMELINE_SERVICE: ServiceSpec = ServiceSpec {
     signals: &[SignalSpec { name: "Changed", halves: &[] }, SignalSpec { name: "ActiveMessageChanged", halves: &[] }],
 };
 
+/// Static contract descriptor for the `Progress` service.
+pub static PROGRESS_SERVICE: ServiceSpec = ServiceSpec {
+    name: "Progress",
+    halves: &[Half::Window],
+    fields: &[],
+    methods: &[
+        MethodSpec { name: "Report", yields: false, halves: &[], params: &[ParamSpec { name: "event", ty: "ProgressEvent", optional: false }], ret: "()" },
+        MethodSpec { name: "Clear", yields: false, halves: &[], params: &[ParamSpec { name: "run", ty: "string", optional: false }], ret: "boolean" },
+    ],
+    signals: &[],
+};
+
 /// Static contract descriptor for the `Comments` service.
 pub static COMMENTS_SERVICE: ServiceSpec = ServiceSpec {
     name: "Comments",
@@ -758,6 +770,7 @@ impl ServiceName {
             Self::Embeds => &EMBEDS_SERVICE,
             Self::Windows => &WINDOWS_SERVICE,
             Self::Timeline => &TIMELINE_SERVICE,
+            Self::Progress => &PROGRESS_SERVICE,
             Self::Comments => &COMMENTS_SERVICE,
             Self::Secrets => &SECRETS_SERVICE,
         }
@@ -844,6 +857,7 @@ impl ServiceName {
                 Half::Window => &["Changed", "ActiveMessageChanged"],
                 Half::App => &[],
             },
+            Self::Progress => &[],
             Self::Comments => match half {
                 Half::Window => &["Changed"],
                 Half::App => &[],
@@ -896,6 +910,7 @@ impl ServiceName {
             Self::Embeds => &[],
             Self::Windows => &[],
             Self::Timeline => &[],
+            Self::Progress => &[],
             Self::Comments => &[],
             Self::Secrets => &[],
         }

@@ -22,9 +22,9 @@ The app tails the file (bounded reads, see *Bounds*). Rotation/truncation by the
 tolerated: an offset past EOF restarts at 0. Malformed lines are skipped (and counted in the
 Experimental page footnote while enabled). There is no socket and no port in phase 1.
 
-Phase 2 (planned, not now): a `Progress` plugin service in the plugin contract (1.20) so
-Psychoscript plugins and their child processes can emit the same events without touching the
-file, plus a true in-timeline slot. The event schema below is identical either way.
+Phase 2 (contract 1.20): plugins emit the same events through the `Progress` service
+(`Progress.Report(event)` / `Progress.Clear(run)`) and can mount their own surfaces at the
+`session.timeline.end` slot. The event schema below is identical either way.
 
 ## Event schema (v1)
 
@@ -42,8 +42,8 @@ Envelope on every line:
 | field | type | meaning |
 |---|---|---|
 | `title` | string | card title (default: the run id) |
-| `mount` | string | `chat` (default), `window-bottom` — where this run renders (see *Mounts*) |
-| `sessionId` | string | pin the card to one session's chat; absent = whichever session is showing |
+| `mount` | string | `chat` (default), `timeline`, `window-bottom` — where this run renders (see *Mounts*) |
+| `sessionId` | string | pin the card to one session's chat/timeline; absent = whichever session is showing |
 
 ### `progress`
 
@@ -119,11 +119,13 @@ Selected per run (`mount` on `run.started`), falling back to the Settings defaul
 
 - **`chat` (default)** — a card strip above the composer in the session view: only runs for
   the showing session (or unpinned runs) render there, newest first, at most three stacked.
+- **`timeline`** — the same cards at the end of the session timeline, after the last turn
+  (the `session.timeline.end` slot position), session-pinned like `chat`.
 - **`window-bottom`** — a full-width strip under the window content (above toasts), visible
   on every page.
 
-Phase 2 adds mounts instead of changing the schema: an in-timeline placement per turn
-(`session.message.footer`-adjacent), a side-panel tab, and any future `SlotName` additions.
+Later phases may add mounts (a side-panel tab, per-turn placement) instead of changing the
+schema.
 
 ## Bounds (host-enforced, regardless of emitter behavior)
 
@@ -139,5 +141,5 @@ Phase 2 adds mounts instead of changing the schema: an in-timeline placement per
 Settings › Experimental:
 
 - *Progress events* (switch, default **off**) — master opt-in.
-- *Default mount* (select, visible while on): Chat strip / Window bottom. A run's own
-  `mount` overrides it.
+- *Default mount* (select, visible while on): Chat strip / Timeline end / Window bottom. A
+  run's own `mount` overrides it.

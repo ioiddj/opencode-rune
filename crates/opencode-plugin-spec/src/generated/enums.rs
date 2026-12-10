@@ -168,6 +168,8 @@ string_enum! {
         SessionMessageFooter = "session.message.footer",
         /// Custom rows appended to a timeline message's action and context menu. Receives `{ sessionId, messageId, role, text }`.
         SessionMessageMenu = "session.message.menu",
+        /// Rendered at the end of the session timeline, after the last turn. Receives `{ sessionId }`.
+        SessionTimelineEnd = "session.timeline.end",
         /// Rendered as a custom section in the left navigation sidebar. Receives `{ server?, directory? }`.
         SidebarSection = "sidebar.section",
         /// Compact action area in the left navigation sidebar header. Receives `{ server?, directory? }`.

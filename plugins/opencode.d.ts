@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.19: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.20: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -97,7 +97,7 @@ type MenuName = "session.panel" | "server.add" | "server.row" | "session.message
 type MenubarMenu = "app" | "file" | "edit" | "view" | "go" | "window" | "help";
 
 /** A fixed place in the app's shell that a slot fills. */
-type SlotName = "window.bottom" | "window.right" | "session.header" | "session.location.menu" | "session.panel.end" | "session.panel.new" | "session.panel.new.list" | "home.main" | "new-session.composer.after" | "session.message.footer" | "session.message.menu" | "sidebar.section" | "sidebar.header" | "window.overlay";
+type SlotName = "window.bottom" | "window.right" | "session.header" | "session.location.menu" | "session.panel.end" | "session.panel.new" | "session.panel.new.list" | "home.main" | "new-session.composer.after" | "session.message.footer" | "session.message.menu" | "session.timeline.end" | "sidebar.section" | "sidebar.header" | "window.overlay";
 
 /** A host settings page a settings page can add a section to. */
 type HostSettingsPage = "general" | "servers";
@@ -9115,6 +9115,105 @@ interface TimelineScrollOptions {
     highlight?: boolean;
 }
 
+/** One standardized progress event (`docs/progress-events.md`), reported through `Progress.Report`. */
+interface ProgressEvent {
+    /**
+     * The event type: `run.started`, `progress`, `task`, `file.op`, `log`, or `run.completed`.
+     * @since 1.20
+     */
+    type: string;
+    /**
+     * Run identifier grouping events into one card.
+     * @since 1.20
+     */
+    run: string;
+    /**
+     * Completion 0–100 for `progress` (and per-operation for `file.op`); clamped by the host.
+     * @since 1.20
+     */
+    percent?: number;
+    /**
+     * Current task label for `progress`/`task`.
+     * @since 1.20
+     */
+    task?: string;
+    /**
+     * Secondary line under the task.
+     * @since 1.20
+     */
+    detail?: string;
+    /**
+     * File operation kind for `file.op`: `copy`, `move`, `write`, `delete`, `read`.
+     * @since 1.20
+     */
+    op?: string;
+    /**
+     * `file.op` source path.
+     * @since 1.20
+     */
+    src?: string;
+    /**
+     * `file.op` target path.
+     * @since 1.20
+     */
+    dst?: string;
+    /**
+     * `log` level: `info` (default), `warn`, or `error`.
+     * @since 1.20
+     */
+    level?: string;
+    /**
+     * `log` message text.
+     * @since 1.20
+     */
+    message?: string;
+    /**
+     * `task` status (`running`/`done`/`failed`) or `run.completed` outcome (`ok`/`failed`/`cancelled`).
+     * @since 1.20
+     */
+    status?: string;
+    /**
+     * Final line shown on a completed card.
+     * @since 1.20
+     */
+    summary?: string;
+    /**
+     * `run.started` card title (defaults to the run id).
+     * @since 1.20
+     */
+    title?: string;
+    /**
+     * `run.started` mount: `chat` (default), `timeline`, or `window-bottom`.
+     * @since 1.20
+     */
+    mount?: string;
+    /**
+     * Pin the card to one session's chat/timeline; absent shows wherever relevant.
+     * @since 1.20
+     */
+    sessionId?: string;
+    /**
+     * Emitter timestamp in ms epoch; ingest time is used when absent.
+     * @since 1.20
+     */
+    ts?: number;
+    /**
+     * Remaining-time estimate in ms (additive; absent reads as none).
+     * @since 1.20
+     */
+    etaMs?: number;
+    /**
+     * The queued next task label, after the current one.
+     * @since 1.20
+     */
+    nextTask?: string;
+    /**
+     * Queued task labels behind the current task, in order.
+     * @since 1.20
+     */
+    queue?: string[];
+}
+
 /** Options for `Composer.SetGhostText`. */
 interface GhostTextOptions {
     /**
@@ -10986,6 +11085,14 @@ interface TimelineService {
     readonly ActiveMessageChanged: Signal<[string | undefined]>;
 }
 
+/** Report standardized run progress (docs/progress-events.md) rendered at the configured mount: percent, current task, file operations, and lifecycle. Gated by Settings › Experimental › Progress events. The window half only: `ctx.GetService("Progress")`. */
+interface ProgressService {
+    /** Fold one progress event into its run card at the chat, timeline-end, or window-bottom mount. */
+    Report(event: ProgressEvent): void;
+    /** Remove one run's card. Returns false when no such run is showing or was reported by this half. */
+    Clear(run: string): boolean;
+}
+
 /** Inline draft line comments unified with the host's code and diff comment store. The window half only: `ctx.GetService("Comments")`. */
 interface CommentsService {
     /** Lists draft comments on the active session, optionally filtered to `file`. */
@@ -11137,6 +11244,11 @@ interface WindowServices {
      */
     readonly Timeline: TimelineService;
     /**
+     * Report standardized run progress (docs/progress-events.md) rendered at the configured mount: percent, current task, file operations, and lifecycle. Gated by Settings › Experimental › Progress events.
+     * @since 1.20
+     */
+    readonly Progress: ProgressService;
+    /**
      * Inline draft line comments unified with the host's code and diff comment store.
      * @since 1.15
      */
@@ -11270,6 +11382,11 @@ interface WindowContext {
     GetService(name: "Timeline"): TimelineService;
     /**
      * Returns a host service by name; each overload narrows the type. The app half alone has: Askpass.
+     * @since 1.20
+     */
+    GetService(name: "Progress"): ProgressService;
+    /**
+     * Returns a host service by name; each overload narrows the type. The app half alone has: Askpass.
      * @since 1.15
      */
     GetService(name: "Comments"): CommentsService;
@@ -11323,7 +11440,7 @@ interface WindowContext {
     readonly FocusChanged: Signal<[boolean]>;
 }
 
-/** Lazy host services available in the app half (`const { Server, I18n } = ctx.services`). The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+/** Lazy host services available in the app half (`const { Server, I18n } = ctx.services`). The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
 interface AppServices {
     /** The sessions the app holds. */
     readonly Sessions: SessionsService;
@@ -11398,64 +11515,64 @@ interface AppContext {
     CreateSignal<T extends unknown[] = any[]>(): ScriptSignal<T>;
     /** Carries plain data across a hot reload: the host calls `save` on the old code and `load` on the new. */
     BindHotState(save: () => any, load: (state: any) => void): void;
-    /** Lazy host services map: destructure services (`const { Server, I18n } = ctx.services`) without eagerly initializing unused ones. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Lazy host services map: destructure services (`const { Server, I18n } = ctx.services`) without eagerly initializing unused ones. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     readonly services: AppServices;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Sessions"): SessionsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Models"): ModelsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Server"): ServerService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Servers"): ServersService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Http"): HttpService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Process"): ProcessService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Store"): StoreService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Contracts"): ContractsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Console"): ConsoleService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Toast"): ToastService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Theme"): ThemeService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "App"): AppService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "System"): SystemService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Notifications"): NotificationsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Workspace"): WorkspaceService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Terminal"): TerminalService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Updater"): UpdaterService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Diagnostics"): DiagnosticsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Power"): PowerService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Qr"): QrService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "Askpass"): AskpassService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments. */
     GetService(name: "I18n"): I18nService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments.
      * @since 1.14
      */
     GetService(name: "WebSocket"): WebSocketService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments.
      * @since 1.14
      */
     GetService(name: "Plugins"): PluginsService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Progress, Comments.
      * @since 1.15
      */
     GetService(name: "Secrets"): SecretsService;

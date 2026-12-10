@@ -4,9 +4,9 @@
 use crate::{Half, string_enum};
 
 /// The contract version this crate describes.
-pub const CONTRACT: &str = "1.19";
+pub const CONTRACT: &str = "1.20";
 pub const CONTRACT_MAJOR: u16 = 1;
-pub const CONTRACT_MINOR: u16 = 19;
+pub const CONTRACT_MINOR: u16 = 20;
 
 string_enum! {
     /// A contribution kind, by its contract name.
@@ -214,6 +214,8 @@ string_enum! {
         Windows = "Windows",
         /// Read-only session timeline turns, visible message anchor tracking, and programmatic scroll navigation.
         Timeline = "Timeline",
+        /// Report standardized run progress (docs/progress-events.md) rendered at the configured mount: percent, current task, file operations, and lifecycle. Gated by Settings › Experimental › Progress events.
+        Progress = "Progress",
         /// Inline draft line comments unified with the host's code and diff comment store.
         Comments = "Comments",
         /// OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes.
@@ -266,6 +268,7 @@ impl ServiceName {
             Self::Embeds => &[Half::Window],
             Self::Windows => &[Half::Window],
             Self::Timeline => &[Half::Window],
+            Self::Progress => &[Half::Window],
             Self::Comments => &[Half::Window],
             Self::Secrets => &[Half::Window, Half::App],
         }
@@ -315,6 +318,7 @@ impl ServiceName {
             Self::Embeds => &["Available", "CreateAsync", "Navigate", "Reload", "Back", "Forward", "Close", "State", "EvalAsync", "InsertCss", "RemoveCss", "PostMessage", "CaptureAsync", "Changed", "Message"],
             Self::Windows => &["Open", "Close", "IsOpen", "SetTitle", "SetAlwaysOnTop", "Focus", "List", "Changed"],
             Self::Timeline => &["Turns", "ActiveMessage", "ScrollToMessage", "Changed", "ActiveMessageChanged"],
+            Self::Progress => &["Report", "Clear"],
             Self::Comments => &["List", "Add", "Update", "Remove", "Focused", "SetFocused", "Changed"],
             Self::Secrets => &["Available", "GetAsync", "SetAsync", "DeleteAsync"],
         }

@@ -324,6 +324,7 @@
   "rune.settings.experimental.row.progressMount.title": "Default mount",
   "rune.settings.experimental.row.progressMount.description": "Where progress cards appear when a run does not name its own mount",
   "rune.progress.mount.chat": "Chat strip",
+  "rune.progress.mount.timeline": "Timeline end",
   "rune.progress.mount.windowBottom": "Window bottom",
   "rune.progress.status.completed": "Completed",
   "rune.progress.status.failed": "Failed",

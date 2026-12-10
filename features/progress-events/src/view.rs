@@ -28,7 +28,11 @@ pub fn strip<H: ProgressHost>(host: &H, store: &Store, p: &Pal, mount: Mount) ->
         return el();
     }
     col()
-        .key(if mount == Mount::Chat { "progress-chat-strip" } else { "progress-window-strip" })
+        .key(match mount {
+            Mount::Chat => "progress-chat-strip",
+            Mount::Timeline => "progress-timeline-strip",
+            Mount::WindowBottom => "progress-window-strip",
+        })
         .w_full()
         .gap(8.0)
         .children(runs.iter().take(MAX_CARDS).map(|r| card(p, mount, r)))
@@ -52,7 +56,15 @@ fn card(p: &Pal, mount: Mount, run: &Run) -> El {
         Phase::Cancelled => t!("rune.progress.status.cancelled").to_owned(),
     };
     let mut out = col()
-        .key(format!("progress-{}-{}", if mount == Mount::Chat { "chat" } else { "window" }, run.id))
+                .key(format!(
+            "progress-{}-{}",
+            match mount {
+                Mount::Chat => "chat",
+                Mount::Timeline => "timeline",
+                Mount::WindowBottom => "window",
+            },
+            run.id
+        ))
         .w_full()
         .gap(6.0)
         .px(12.0)

@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.19",
+  "contract": "1.20",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -143,6 +143,7 @@
       { "value": "new-session.composer.after", "since": "1.14", "doc": "Rendered directly below the new-session (draft) composer. Receives `{ server?, directory? }`." },
       { "value": "session.message.footer", "since": "1.14", "doc": "Rendered beneath each assistant turn in the session timeline. Receives `{ sessionId, messageId, model?, provider?, inputTokens, outputTokens, reasoningTokens, cacheReadTokens, cacheWriteTokens, cost, steps, completed }`." },
       { "value": "session.message.menu", "since": "1.14", "doc": "Custom rows appended to a timeline message's action and context menu. Receives `{ sessionId, messageId, role, text }`." },
+      { "value": "session.timeline.end", "since": "1.20", "doc": "Rendered at the end of the session timeline, after the last turn. Receives `{ sessionId }`." },
       { "value": "sidebar.section", "since": "1.14", "doc": "Rendered as a custom section in the left navigation sidebar. Receives `{ server?, directory? }`." },
       { "value": "sidebar.header", "since": "1.15", "doc": "Compact action area in the left navigation sidebar header. Receives `{ server?, directory? }`." },
       { "value": "window.overlay", "since": "1.14", "doc": "A full-window overlay layer drawn above window chrome (for splash screens, HUDs and visual effects). Receives `{ server?, directory?, sessionId? }`." }
@@ -2406,6 +2407,27 @@
     { "name": "TimelineScrollOptions", "kind": "record", "rust": true, "doc": "Options for `Timeline.ScrollToMessage`.", "fields": [
       { "name": "highlight", "type": "boolean?", "since": "1.15", "doc": "When true, briefly pulse-highlights the target message after scrolling." }
     ] },
+    { "name": "ProgressEvent", "kind": "record", "rust": true, "doc": "One standardized progress event (`docs/progress-events.md`), reported through `Progress.Report`.", "fields": [
+      { "name": "type", "type": "string", "since": "1.20", "doc": "The event type: `run.started`, `progress`, `task`, `file.op`, `log`, or `run.completed`." },
+      { "name": "run", "type": "string", "since": "1.20", "doc": "Run identifier grouping events into one card." },
+      { "name": "percent", "type": "number?", "since": "1.20", "doc": "Completion 0–100 for `progress` (and per-operation for `file.op`); clamped by the host." },
+      { "name": "task", "type": "string?", "since": "1.20", "doc": "Current task label for `progress`/`task`." },
+      { "name": "detail", "type": "string?", "since": "1.20", "doc": "Secondary line under the task." },
+      { "name": "op", "type": "string?", "since": "1.20", "doc": "File operation kind for `file.op`: `copy`, `move`, `write`, `delete`, `read`." },
+      { "name": "src", "type": "string?", "since": "1.20", "doc": "`file.op` source path." },
+      { "name": "dst", "type": "string?", "since": "1.20", "doc": "`file.op` target path." },
+      { "name": "level", "type": "string?", "since": "1.20", "doc": "`log` level: `info` (default), `warn`, or `error`." },
+      { "name": "message", "type": "string?", "since": "1.20", "doc": "`log` message text." },
+      { "name": "status", "type": "string?", "since": "1.20", "doc": "`task` status (`running`/`done`/`failed`) or `run.completed` outcome (`ok`/`failed`/`cancelled`)." },
+      { "name": "summary", "type": "string?", "since": "1.20", "doc": "Final line shown on a completed card." },
+      { "name": "title", "type": "string?", "since": "1.20", "doc": "`run.started` card title (defaults to the run id)." },
+      { "name": "mount", "type": "string?", "since": "1.20", "doc": "`run.started` mount: `chat` (default), `timeline`, or `window-bottom`." },
+      { "name": "sessionId", "type": "string?", "since": "1.20", "doc": "Pin the card to one session's chat/timeline; absent shows wherever relevant." },
+      { "name": "ts", "type": "integer?", "since": "1.20", "doc": "Emitter timestamp in ms epoch; ingest time is used when absent." },
+      { "name": "etaMs", "type": "number?", "since": "1.20", "doc": "Remaining-time estimate in ms (additive; absent reads as none)." },
+      { "name": "nextTask", "type": "string?", "since": "1.20", "doc": "The queued next task label, after the current one." },
+      { "name": "queue", "type": "{ string }?", "since": "1.20", "doc": "Queued task labels behind the current task, in order." }
+    ] },
     { "name": "GhostTextOptions", "kind": "record", "rust": true, "doc": "Options for `Composer.SetGhostText`.", "fields": [
       { "name": "kind", "type": "GhostTextKind?", "since": "1.15", "doc": "Visual style for the ghost text. Defaults to `\"suggestion\"`." }
     ] },
@@ -3032,6 +3054,10 @@
       { "name": "ScrollToMessage", "kind": "method", "sig": "(sessionId: string, messageId: string, opts: TimelineScrollOptions?) -> boolean", "doc": "Scrolls the session timeline to `messageId` (switching to `sessionId` when known, paging older history, and applying sticky-header clearance and optional pulse highlight). Returns false when `messageId` is empty or `sessionId` is unknown." },
       { "name": "Changed", "kind": "signal", "payload": "()", "doc": "Fires when the active session's turn list changes." },
       { "name": "ActiveMessageChanged", "kind": "signal", "payload": "string?", "doc": "Fires with the new visible anchor message id (or `null | undefined`) when the active timeline anchor changes." }
+    ] },
+    { "name": "Progress", "halves": ["window"], "rust": true, "since": "1.20", "doc": "Report standardized run progress (docs/progress-events.md) rendered at the configured mount: percent, current task, file operations, and lifecycle. Gated by Settings › Experimental › Progress events.", "members": [
+      { "name": "Report", "kind": "method", "sig": "(event: ProgressEvent) -> ()", "doc": "Fold one progress event into its run card at the chat, timeline-end, or window-bottom mount." },
+      { "name": "Clear", "kind": "method", "sig": "(run: string) -> boolean", "doc": "Remove one run's card. Returns false when no such run is showing or was reported by this half." }
     ] },
     { "name": "Comments", "halves": ["window"], "rust": true, "since": "1.15", "doc": "Inline draft line comments unified with the host's code and diff comment store.", "members": [
       { "name": "List", "kind": "method", "sig": "(file: string?) -> { DraftComment }", "doc": "Lists draft comments on the active session, optionally filtered to `file`." },

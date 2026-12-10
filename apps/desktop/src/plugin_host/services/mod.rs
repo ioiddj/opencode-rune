@@ -21,6 +21,7 @@ mod office;
 mod plugins;
 pub mod power;
 pub mod process;
+pub mod progress;
 mod qr;
 mod secrets;
 pub(crate) mod session;
@@ -147,6 +148,7 @@ pub fn get_service(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, name: &str) -> JsResult
         }
         "Windows" => super::aux_windows::build(ctx, vmx, obj)?,
         "Timeline" => timeline::build(ctx, vmx, obj)?,
+        "Progress" => progress::build(ctx, vmx, obj)?,
         "Comments" => comments::build(ctx, vmx, obj)?,
         _ => return Err(JsError::runtime(format!("there is no service {name:?}"))),
     }

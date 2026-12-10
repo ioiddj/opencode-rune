@@ -37,6 +37,8 @@ pub enum Mount {
     /// A strip above the composer in the session view (the chat conversation area).
     #[default]
     Chat,
+    /// At the end of the session timeline, after the last turn.
+    Timeline,
     /// A full-width strip under the window content, above toasts.
     WindowBottom,
 }
@@ -45,6 +47,7 @@ impl Mount {
     pub fn parse(s: &str) -> Mount {
         match s {
             "window-bottom" => Mount::WindowBottom,
+            "timeline" => Mount::Timeline,
             _ => Mount::Chat,
         }
     }
@@ -123,7 +126,7 @@ pub struct Run {
 }
 
 impl Run {
-    fn new(w: &Wire, default: Mount, now: i64) -> Run {
+    fn new(w: &Event, default: Mount, now: i64) -> Run {
         Run {
             id: w.run.clone(),
             title: w.title.clone().filter(|t| !t.is_empty()).unwrap_or_else(|| w.run.clone()),
@@ -145,35 +148,36 @@ impl Run {
     }
 }
 
-/// The wire event (`docs/progress-events.md`, *Event schema*). Unknown fields are ignored;
-/// unknown `type`s fold to nothing (counted as dropped by the caller).
+/// One progress event (`docs/progress-events.md`, *Event schema*), from the NDJSON tail or the
+/// plugin `Progress` service. Unknown fields are ignored; unknown `type`s fold to nothing
+/// (counted as dropped by the NDJSON caller).
 #[derive(Deserialize)]
-struct Wire {
-    v: u64,
+pub struct Event {
+    pub v: u64,
     #[serde(rename = "type")]
-    kind: String,
-    run: String,
-    ts: Option<i64>,
-    title: Option<String>,
-    mount: Option<String>,
+    pub kind: String,
+    pub run: String,
+    pub ts: Option<i64>,
+    pub title: Option<String>,
+    pub mount: Option<String>,
     #[serde(rename = "sessionId")]
-    session_id: Option<String>,
-    percent: Option<f64>,
-    task: Option<String>,
-    detail: Option<String>,
-    op: Option<String>,
-    src: Option<String>,
-    dst: Option<String>,
-    level: Option<String>,
-    message: Option<String>,
-    status: Option<String>,
-    summary: Option<String>,
+    pub session_id: Option<String>,
+    pub percent: Option<f64>,
+    pub task: Option<String>,
+    pub detail: Option<String>,
+    pub op: Option<String>,
+    pub src: Option<String>,
+    pub dst: Option<String>,
+    pub level: Option<String>,
+    pub message: Option<String>,
+    pub status: Option<String>,
+    pub summary: Option<String>,
     /// Remaining-time estimate in ms (additive; absent reads as `None`).
     #[serde(rename = "etaMs")]
-    eta_ms: Option<f64>,
+    pub eta_ms: Option<f64>,
     #[serde(rename = "nextTask")]
-    next_task: Option<String>,
-    queue: Option<Vec<String>>,
+    pub next_task: Option<String>,
+    pub queue: Option<Vec<String>>,
 }
 
 /// The tailed file's cursor. Interior mutability so a poll that reads nothing new never
@@ -272,9 +276,9 @@ impl Store {
         let lines = self.tail.read(path);
         let mut changed = false;
         for line in &lines {
-            match serde_json::from_slice::<Wire>(line) {
+            match serde_json::from_slice::<Event>(line) {
                 Ok(wire) if wire.v == 1 => {
-                    if self.apply(&wire, default_mount, now_ms) {
+                    if self.apply_event(&wire, default_mount, now_ms) {
                         changed = true;
                     } else {
                         self.dropped_lines += 1;
@@ -302,9 +306,10 @@ impl Store {
             .collect()
     }
 
-    /// Folds one event. False when the event names nothing the contract folds (unknown type,
-    /// or any event after a terminal one — a restarted id begins with `run.started`).
-    fn apply(&mut self, w: &Wire, default_mount: Mount, now_ms: i64) -> bool {
+    /// Folds one event (from the NDJSON tail or the plugin `Progress` service). False when the
+    /// event names nothing the contract folds (unknown type, or any event after a terminal
+    /// one — a restarted id begins with `run.started`).
+    pub fn apply_event(&mut self, w: &Event, default_mount: Mount, now_ms: i64) -> bool {
         const KINDS: [&str; 6] = ["run.started", "progress", "task", "file.op", "log", "run.completed"];
         if !KINDS.contains(&w.kind.as_str()) {
             return false;
@@ -422,6 +427,13 @@ impl Store {
             _ => unreachable!("kind checked above"),
         }
         true
+    }
+
+    /// Removes one run's card (the plugin service's `Clear`); false when absent.
+    pub fn clear(&mut self, run: &str) -> bool {
+        let before = self.runs.len();
+        self.runs.retain(|r| r.id != run);
+        self.runs.len() != before
     }
 
     /// Stalls quiet running runs and evicts by age, then by the active/terminal caps.

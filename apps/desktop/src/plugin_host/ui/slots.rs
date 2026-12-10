@@ -281,6 +281,18 @@ pub fn message_footer_slots(app: &App, p: &Pal, info: &session_view::timeline::M
     })
 }
 
+/// Plugins' `session.timeline.end` slot content at the end of the session timeline.
+pub fn timeline_end_slots(app: &App, p: &Pal, sid: &str) -> Vec<El> {
+    let found = find_slots(app, SlotName::SessionTimelineEnd.as_str());
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let ph = hash_of(&sid);
+    render_ordered(app, p, found, |id| format!("slot:session.timeline.end:{id}:{sid}"), ph, || {
+        map([("sessionId", Data::String(sid.to_owned()))])
+    })
+}
+
 /// Plugins' `session.message.menu` slot rows appended to a timeline message's menu.
 pub fn message_menu_slots(app: &App, p: &Pal, session: &str, message: &str, role: &str, text_body: &str, text_hash: u64) -> Vec<El> {
     let found = find_slots(app, SlotName::SessionMessageMenu.as_str());

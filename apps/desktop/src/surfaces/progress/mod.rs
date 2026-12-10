@@ -59,9 +59,50 @@ pub fn chat_strip(s: &App, p: &Pal) -> El {
     strip_for(s, p, Mount::Chat)
 }
 
+/// The timeline mount: cards at the end of the session timeline (below the last turn).
+pub fn timeline_strip(s: &App, p: &Pal) -> El {
+    strip_for(s, p, Mount::Timeline)
+}
+
 /// The window-bottom mount: cards under the window content, above toasts.
 pub fn window_bottom_strip(s: &App, p: &Pal) -> El {
     strip_for(s, p, Mount::WindowBottom)
+}
+
+/// Folds one plugin-reported event (`Progress:Report`) into the store — the same fold the
+/// NDJSON tail feeds, gated by the same opt-in. The service is contract-versioned, so events
+/// it carries are schema v1 by construction.
+pub fn apply_report(s: &mut App, ev: opencode_plugin_spec::ProgressEvent, tx: &mut Tx) {
+    if !s.progress_enabled() {
+        return;
+    }
+    let mount = s.progress_mount_default();
+    let now = s.progress_now_ms();
+    let event = Event {
+        v: 1,
+        kind: ev.r#type,
+        run: ev.run,
+        ts: ev.ts,
+        title: ev.title,
+        mount: ev.mount,
+        session_id: ev.session_id,
+        percent: ev.percent,
+        task: ev.task,
+        detail: ev.detail,
+        op: ev.op,
+        src: ev.src,
+        dst: ev.dst,
+        level: ev.level,
+        message: ev.message,
+        status: ev.status,
+        summary: ev.summary,
+        eta_ms: ev.eta_ms,
+        next_task: ev.next_task,
+        queue: ev.queue,
+    };
+    if s.kernel.slots.get_mut(&PROGRESS).apply_event(&event, mount, now) {
+        tx.instant();
+    }
 }
 
 fn strip_for(s: &App, p: &Pal, mount: Mount) -> El {

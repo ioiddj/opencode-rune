@@ -240,7 +240,9 @@ pub(super) fn session_body(s: &App, p: &Pal, id: &str, page_key: &'static str, m
             })
             .children(narrow_find)
             .child(timeline)
-            // Progress events (experimental): run cards above the composer when enabled.
+            // Progress events (experimental): timeline-end surfaces and run cards when enabled.
+            .children(crate::plugin_host::ui::slots::timeline_end_slots(s, p, id))
+            .child(crate::surfaces::progress::timeline_strip(s, p))
             .child(crate::surfaces::progress::chat_strip(s, p))
             .child(composer_dock_with(s, p, composer_hash))
     });

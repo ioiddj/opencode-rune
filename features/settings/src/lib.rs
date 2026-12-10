@@ -330,6 +330,7 @@ impl Settings {
     pub fn progress_mount(&self) -> &'static str {
         match self.progress_mount.as_deref() {
             Some("window-bottom") => "window-bottom",
+            Some("timeline") => "timeline",
             _ => "chat",
         }
     }

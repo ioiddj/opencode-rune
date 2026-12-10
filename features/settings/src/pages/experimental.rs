@@ -50,7 +50,11 @@ fn pick_organize(s: &mut dyn SettingsHost, id: &str, tx: &mut Tx) {
 }
 
 fn pick_progress_mount(s: &mut dyn SettingsHost, id: &str, _tx: &mut Tx) {
-    let mount = if id == "window-bottom" { "window-bottom" } else { "chat" };
+    let mount = match id {
+        "window-bottom" => "window-bottom",
+        "timeline" => "timeline",
+        _ => "chat",
+    };
     change_settings(s, |x| x.progress_mount = Some(mount.to_owned()));
 }
 
@@ -133,13 +137,14 @@ pub const PREFERENCES: &[PreferenceRow] = &[
         |_| {
             vec![
                 ("chat".to_owned(), t!("rune.progress.mount.chat").to_owned()),
+                ("timeline".to_owned(), t!("rune.progress.mount.timeline").to_owned()),
                 ("window-bottom".to_owned(), t!("rune.progress.mount.windowBottom").to_owned()),
             ]
         },
         ChoiceCurrent::Static(|s| s.progress_mount().to_owned()),
         ChoiceWrite::Host(pick_progress_mount),
     )
-    .keywords("progress mount chat window bottom strip")
+    .keywords("progress mount chat timeline window bottom strip")
     .visible(|s, _| s.progress_events()),
     PreferenceRow::switch(
         PreferencePage::Experimental,

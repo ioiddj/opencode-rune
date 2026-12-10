@@ -289,8 +289,39 @@ rune_register::register!(SCENE_LIST: Scene = [
         s.finish_stream();
         s.settings.progress_events = Some(true);
         let path = std::env::temp_dir().join("opencode-rune-progress-scene.jsonl");
+        let _ = std::fs::write(
+            &path,
+            concat!(
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"build-42\",\"title\":\"Build app\"}\n",
+                "{\"v\":1,\"type\":\"progress\",\"run\":\"build-42\",\"percent\":42,\"task\":\"Compiling crates\",\"detail\":\"3 of 7 crates\"}\n",
+                "{\"v\":1,\"type\":\"file.op\",\"run\":\"build-42\",\"op\":\"copy\",\"src\":\"target/app\",\"dst\":\"dist/app\",\"percent\":50}\n",
+                "{\"v\":1,\"type\":\"log\",\"run\":\"build-42\",\"level\":\"warn\",\"message\":\"slow linker\"}\n",
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"tests-7\",\"title\":\"Tests\"}\n",
+                "{\"v\":1,\"type\":\"run.completed\",\"run\":\"tests-7\",\"status\":\"ok\",\"summary\":\"214 passed\"}\n",
+            ),
+        );
         let now = *s.now_ms;
         s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::WindowBottom, now);
+    }),
+
+    ("progress-timeline", |s| {
+        open_scene(s);
+        s.finish_stream();
+        s.settings.progress_events = Some(true);
+        let path = std::env::temp_dir().join("opencode-rune-progress-scene.jsonl");
+        let _ = std::fs::write(
+            &path,
+            concat!(
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"build-42\",\"title\":\"Build app\"}\n",
+                "{\"v\":1,\"type\":\"progress\",\"run\":\"build-42\",\"percent\":42,\"task\":\"Compiling crates\",\"detail\":\"3 of 7 crates\"}\n",
+                "{\"v\":1,\"type\":\"file.op\",\"run\":\"build-42\",\"op\":\"copy\",\"src\":\"target/app\",\"dst\":\"dist/app\",\"percent\":50}\n",
+                "{\"v\":1,\"type\":\"log\",\"run\":\"build-42\",\"level\":\"warn\",\"message\":\"slow linker\"}\n",
+                "{\"v\":1,\"type\":\"run.started\",\"run\":\"tests-7\",\"title\":\"Tests\"}\n",
+                "{\"v\":1,\"type\":\"run.completed\",\"run\":\"tests-7\",\"status\":\"ok\",\"summary\":\"214 passed\"}\n",
+            ),
+        );
+        let now = *s.now_ms;
+        s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::Timeline, now);
     }),
 
 ]);

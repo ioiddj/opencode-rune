@@ -11,21 +11,6 @@ use serde_json::Value;
 use super::*;
 use crate::{ColorSpec, impl_record};
 
-/// Where an image stands, from `Images.State`.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ImageState {
-    /// Loading, loaded or failed.
-    pub status: ImageStatus,
-    /// Its width in pixels, once loaded.
-    pub width: Option<f64>,
-    /// Its height in pixels, once loaded.
-    pub height: Option<f64>,
-    /// Why it failed.
-    pub error: Option<String>,
-}
-impl_record!(ImageState, ["status", "width", "height", "error"], [], []);
-
 /// Initial playback options for `Video.Open`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -707,6 +692,52 @@ pub struct TimelineScrollOptions {
     pub highlight: Option<bool>,
 }
 impl_record!(TimelineScrollOptions, ["highlight"], [], []);
+
+/// One standardized progress event (`docs/progress-events.md`), reported through `Progress.Report`.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProgressEvent {
+    /// The event type: `run.started`, `progress`, `task`, `file.op`, `log`, or `run.completed`.
+    pub r#type: String,
+    /// Run identifier grouping events into one card.
+    pub run: String,
+    /// Completion 0–100 for `progress` (and per-operation for `file.op`); clamped by the host.
+    pub percent: Option<f64>,
+    /// Current task label for `progress`/`task`.
+    pub task: Option<String>,
+    /// Secondary line under the task.
+    pub detail: Option<String>,
+    /// File operation kind for `file.op`: `copy`, `move`, `write`, `delete`, `read`.
+    pub op: Option<String>,
+    /// `file.op` source path.
+    pub src: Option<String>,
+    /// `file.op` target path.
+    pub dst: Option<String>,
+    /// `log` level: `info` (default), `warn`, or `error`.
+    pub level: Option<String>,
+    /// `log` message text.
+    pub message: Option<String>,
+    /// `task` status (`running`/`done`/`failed`) or `run.completed` outcome (`ok`/`failed`/`cancelled`).
+    pub status: Option<String>,
+    /// Final line shown on a completed card.
+    pub summary: Option<String>,
+    /// `run.started` card title (defaults to the run id).
+    pub title: Option<String>,
+    /// `run.started` mount: `chat` (default), `timeline`, or `window-bottom`.
+    pub mount: Option<String>,
+    /// Pin the card to one session's chat/timeline; absent shows wherever relevant.
+    pub session_id: Option<String>,
+    /// Emitter timestamp in ms epoch; ingest time is used when absent.
+    pub ts: Option<i64>,
+    /// Remaining-time estimate in ms (additive; absent reads as none).
+    pub eta_ms: Option<f64>,
+    /// The queued next task label, after the current one.
+    pub next_task: Option<String>,
+    /// Queued task labels behind the current task, in order.
+    #[serde(default, deserialize_with = "crate::lenient::opt_seq")]
+    pub queue: Option<Vec<String>>,
+}
+impl_record!(ProgressEvent, ["type", "run", "percent", "task", "detail", "op", "src", "dst", "level", "message", "status", "summary", "title", "mount", "sessionId", "ts", "etaMs", "nextTask", "queue"], [], []);
 
 /// Options for `Composer.SetGhostText`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]

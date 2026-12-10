@@ -42,5 +42,6 @@ pub mod plugins;
 pub mod embeds;
 pub mod windows;
 pub mod timeline;
+pub mod progress;
 pub mod comments;
 pub mod secrets;

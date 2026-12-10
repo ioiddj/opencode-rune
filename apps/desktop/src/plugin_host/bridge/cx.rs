@@ -140,6 +140,10 @@ pub enum Request {
     Window(crate::plugin_host::aux_windows::WindowAction),
     /// Scrolls the session timeline to `message_id` (`Timeline:ScrollToMessage`).
     ScrollToMessage { session_id: String, message_id: String, highlight: bool },
+    /// Folds one progress event into its run card (`Progress:Report`).
+    ProgressReport(opencode_plugin_spec::ProgressEvent),
+    /// Removes one progress run card (`Progress:Clear`).
+    ProgressClear { run: String },
     /// Announces status text to assistive technology (`App:Announce`).
     Announce { message: String, assertive: bool },
     /// Sets or clears a plugin's inline composer ghost text (`Composer:SetGhostText` / `ClearGhostText`).

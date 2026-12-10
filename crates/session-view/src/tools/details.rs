@@ -28,7 +28,7 @@ use crate::style::{
 const RADIUS: f32 = 10.0;
 const HEADER_H: f32 = 38.0;
 const GUTTER_MIN_W: f32 = 36.0;
-const LINE_H: f32 = 22.0;
+const LINE_H: f32 = 24.0;
 const PAD_Y: f32 = 7.0;
 const OVERSIZED_BANNER_H: f32 = 28.0;
 const CODE_PL: f32 = 14.0;
@@ -243,7 +243,9 @@ pub fn overlay<S: TimelineHost>(s: &S, p: &Pal, cx: &Cx<S>) -> Vec<El> {
     let gutter_ch = rune::text::measure("0", &[], GUTTER_FONT, None).0;
     let gutter_w = (12.0 + gutter_ch * digits.max(1) as f32).max(GUTTER_MIN_W);
 
-    let (code_max_h, out_max_h) = zone_height_budget(max_dialog_h, hairline, code_natural, second_natural);
+    // No horizontal hairline rules under the header or between zones, so none of the
+    // dialog height is reserved for them (the vertical gutter rail still uses `hairline`).
+    let (code_max_h, out_max_h) = zone_height_budget(max_dialog_h, 0.0, code_natural, second_natural);
 
     // The clip goes on a child: on the card it would clip the card's own shadow too.
     let mut body = col()
@@ -252,7 +254,6 @@ pub fn overlay<S: TimelineHost>(s: &S, p: &Pal, cx: &Cx<S>) -> Vec<El> {
         .min_h(0.0)
         .clip_rounded(RADIUS)
         .child(build_header(p, &sp, &d, close))
-        .child(el().key("head-rule").w_full().h(hairline).fill(p.border))
         .child(zone(
             s,
             p,
@@ -267,7 +268,7 @@ pub fn overlay<S: TimelineHost>(s: &S, p: &Pal, cx: &Cx<S>) -> Vec<El> {
         ));
 
     if let Some((err, nat_h)) = d.error.as_ref().zip(second_natural) {
-        body = body.child(el().key("zone-rule").w_full().h(hairline).fill(p.border)).child(zone(
+        body = body.child(zone(
             s,
             p,
             &sp,
@@ -290,7 +291,7 @@ pub fn overlay<S: TimelineHost>(s: &S, p: &Pal, cx: &Cx<S>) -> Vec<El> {
                 session: session.to_owned(), call_id: id.to_owned(), first: first.to_owned(), last: last.to_owned(), bytes,
             },
         };
-        body = body.child(el().key("zone-rule").w_full().h(hairline).fill(p.border)).child(zone(
+        body = body.child(zone(
             s,
             p,
             &sp,
@@ -345,7 +346,7 @@ fn build_header<S: TimelineHost>(p: &Pal, sp: &SheetPal, d: &Details, close: imp
     };
 
     row()
-        .key("header").w_full().h(HEADER_H).pl(12.0).pr(9.0).gap(8.0).center_y().fill(sp.gutter)
+        .key("header").w_full().h(HEADER_H).pl(12.0).pr(9.0).gap(8.0).center_y().fill(sp.bg)
         .child(text(opencode_i18n::t!("ui.tool.execute")).key("title").font(TITLE_FONT).color(p.text))
         .children(exception)
         .child(el().grow(1.0))

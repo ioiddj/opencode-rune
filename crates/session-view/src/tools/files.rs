@@ -20,8 +20,9 @@ use crate::focus::FocusExt;
 use crate::palette::Pal;
 use crate::style::{HOVER_FADE, UI, UI_MED, readable};
 
-/// A file row's `+N -M` (`DiffChanges`, standard, `diff-changes.css:30-37`): 14 px mono, regular (400), 150% line-height.
-const COUNTS: rune::TextStyle = rune::TextStyle::new(14.0, 400.0).mono().lh(21.0);
+/// A file row's `+N -M`: the panel diff header's counts (`code-view` diff chrome `COUNT`),
+/// 11 px at 440, 0.05 tracking, on one line.
+const COUNTS: rune::TextStyle = rune::TextStyle::new(11.0, 440.0).lh(11.0).tracking(0.05);
 /// A row's path: 13 px regular at 150% (`accordion-trigger`).
 const PATH: rune::TextStyle = UI.lh(19.5);
 /// `--radius-lg`: the card's outer corners.
@@ -554,8 +555,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
     // `packages/ui/src/data-display/accordion/accordion.css`).
     let toggle = || crate::disclosure::set_instant::<S>(k.clone(), default_open, row_key.clone());
     // `apply-patch-file-info` (`patch.tsx:77-105`, `timeline-next.css:89-105`): the change counts
-    // follow the file's name, and the grabber sits 4 pt closer to the right edge so its arrows
-    // balance the file icon on the left.
+    // follow the file's name, and the grabber sits at the far right inside the header padding.
     let info = row()
         .key("info")
         .h_full()
@@ -571,7 +571,7 @@ fn file_item<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, group: &str, item: &Item,
         .key("marks")
         .h_full()
         .center_y()
-        .child(icon(&rune_theme_opencode::icons::CHEVRON_GRABBER_VERTICAL, 16.0).key("grabber").mr(-4.0).color(p.text));
+        .child(icon(&rune_theme_opencode::icons::CHEVRON_GRABBER_VERTICAL, 16.0).key("grabber").color(p.text));
     // The row eases its hover in and out over 0.15 s (`accordion.css`: `transition:
     // background-color 0.15s ease`).
     let trigger = row()

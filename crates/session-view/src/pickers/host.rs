@@ -7,7 +7,7 @@ use opencode_kit::model::{ModelRef, capitalize, effort_label};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
 use super::{ADD_PROJECT_KEY, Choice, Effort, FAVORITES, FREE, Item, Kind, Model, ModelAction, Pickers, RECENT, Selection, hover, menu, search};
-use super::order::{collapse_aliases, dedup_aliases, newest_first, same_name};
+use super::order::{collapse_aliases, dedup_aliases, group_by_provider, newest_first, provider_rank, same_name};
 use super::hover::ModelHover;
 use crate::composer::ComposerHost;
 use crate::palette::Pal;
@@ -24,6 +24,17 @@ pub trait PickerHost: ComposerHost {
     /// models are neither offered by the picker nor chosen as a fallback default.
     fn model_exhausted(&self, _m: &Model) -> bool {
         false
+    }
+    /// Bumps when exhaustion state changes.
+    fn model_exhaustion_version(&self) -> u64 { 0 }
+    /// Whether `m` is exhausted: false for an empty id or a model the catalog does not list.
+    fn model_is_exhausted(&self, m: &ModelRef) -> bool {
+        !m.id.is_empty() && self.pickers().catalog.models.iter().find(|x| x.provider == m.provider && x.id == m.id).is_some_and(|x| self.model_exhausted(x))
+    }
+    /// The agent's model while it is not exhausted, else the host fallback (likewise filtered), else default.
+    fn new_session_model(&self, agent: &str) -> ModelRef {
+        self.pickers().catalog.agent_models.get(agent).cloned().filter(|m| !self.model_is_exhausted(m))
+            .or_else(|| self.picker_fallback_model().filter(|m| !self.model_is_exhausted(m))).unwrap_or_default()
     }
     /// OpenCode workspace header data (active sign-in accounts, Go badge, Go usage meter) for the
     /// model picker (`opencode#66848`, `opencode#66849`).
@@ -68,6 +79,10 @@ pub trait PickerHost: ComposerHost {
     /// Whether switching agents is enabled by host settings (even while `Build` is hidden).
     fn picker_agent_enabled(&self) -> bool {
         true
+    }
+    /// Whether switching agent replaces the model with the new agent's default model.
+    fn picker_agent_default_model_on_switch(&self) -> bool {
+        false
     }
     /// Whether the toolbar shows the agent's picker.
     fn picker_show_agent(&self) -> bool {
@@ -125,15 +140,17 @@ pub trait PickerHost: ComposerHost {
         let pk = self.pickers();
         let info = self.picker_running();
         let agent = pk.effective_agent(info.as_ref().map_or("", |i| i.agent.as_str()), self.picker_agent_enabled()).to_owned();
+        // Running model is server truth for existing sessions, even if exhausted.
         if let Some(model) = info.map(|i| i.model).filter(|m| !m.id.is_empty()) {
             return Selection { model, agent, effort: Effort::Chosen };
         }
-        let model = pk.catalog.agent_models.get(&agent).cloned().or_else(|| self.picker_fallback_model()).unwrap_or_default();
+        let model = self.new_session_model(&agent);
         self.with_inherited(Selection { model, agent, effort: Effort::Inherited })
     }
 
     fn selection(&self) -> Selection {
         match self.pickers().selections.get(&self.picker_scope()) {
+            Some(pick) if self.model_is_exhausted(&pick.model) => self.with_inherited(Selection { model: self.new_session_model(&pick.agent), agent: pick.agent.clone(), effort: Effort::Inherited }),
             Some(pick) => self.with_inherited(pick.clone()),
             None => self.durable(),
         }
@@ -212,7 +229,7 @@ pub trait PickerHost: ComposerHost {
         use std::hash::{Hash, Hasher};
         let pk = self.pickers();
         let mut h = std::hash::DefaultHasher::new();
-        (pk.search.text.as_str(), pk.open().map(|k| k as u8), rune::Tracked::id(&pk.catalog), rune::Tracked::version(&pk.catalog), pk.prefs.version(), opencode_i18n::locale().id()).hash(&mut h);
+        (pk.search.text.as_str(), pk.open().map(|k| k as u8), rune::Tracked::id(&pk.catalog), rune::Tracked::version(&pk.catalog), pk.prefs.version(), opencode_i18n::locale().id(), self.model_exhaustion_version()).hash(&mut h);
         let key = h.finish();
         if let Some((k, items)) = pk.items_cache.borrow().as_ref() && *k == key { return items.clone(); }
         let items = std::rc::Rc::new(self.picker_items());
@@ -389,10 +406,14 @@ pub trait PickerHost: ComposerHost {
         if !draft { selected.effort = Effort::Chosen; }
         // What an agent that names no model runs with (`composer/selection.ts` `key`).
         let fallback = (kind == Kind::Agent).then(|| self.picker_fallback_model()).flatten();
+        let keep_picked = kind == Kind::Agent && !self.picker_agent_default_model_on_switch()
+            && self.pickers().model_picked.contains(&session) && !selected.model.id.is_empty()
+            && !self.model_is_exhausted(&selected.model);
         let pk = self.pickers_mut();
         match kind {
             Kind::Model => {
                 let Some(m) = pk.catalog.models.iter().find(|m| m.key.as_ref() == key).cloned() else { return false };
+                pk.model_picked.insert(session.clone());
                 pk.prefs.picked(key);
                 let same = selected.model.key() == key;
                 selected.model.id = m.id.clone();
@@ -435,12 +456,16 @@ pub trait PickerHost: ComposerHost {
                         selected.model = c.model;
                         selected.effort = if draft { Effort::Inherited } else { c.effort };
                     }
-                    // An agent new here runs with its own model, else with the one a session
-                    // nobody chose a model for starts with: the config's, a recent one or the
-                    // first (`composer/selection.ts` `key`, `selection.tsx` `key`). The model
-                    // on screen was the other agent's, so it does not stay. No effort is chosen.
+                    // An agent new here runs with its own model, else the session fallback
+                    // (`composer/selection.ts` `key`, `selection.tsx` `key`): upstream an explicit
+                    // prompt pick outranks the agent model (`prompt-model-selection.ts` `current()`
+                    // priority; prompt-state store set only on a pick), so `keep_picked` keeps it.
+                    // The opt-in `picker_agent_default_model_on_switch` restores replace-on-switch.
                     None => {
-                        if let Some(m) = pk.catalog.agent_models.get(key).cloned().or(fallback) {
+                        let retained = pk.catalog.models.is_empty()
+                            || pk.catalog.models.iter().any(|m| m.provider == selected.model.provider && m.id == selected.model.id);
+                        if !(keep_picked && retained)
+                            && let Some(m) = pk.catalog.agent_models.get(key).cloned().or(fallback) {
                             selected.model = m;
                             selected.effort = Effort::Inherited;
                         }
@@ -449,6 +474,7 @@ pub trait PickerHost: ComposerHost {
                 selected.agent = key.into();
             }
             Kind::Effort => {
+                pk.model_picked.insert(session.clone());
                 if key == "default" {
                     // Automatic: no effort chosen; the variant resolves again below (and on
                     // later reads in a draft), through saved, configured, then the model's own.
@@ -532,22 +558,6 @@ pub trait PickerHost: ComposerHost {
         let next = items[cycle(items.len(), at, if backwards { -1 } else { 1 })].key.clone();
         self.apply_selection_for(kind, &next);
     }
-}
-
-/// Groups `models` by provider id in the order each provider first appears.
-fn group_by_provider<'a>(models: Vec<&'a Model>) -> Vec<(String, Vec<&'a Model>)> {
-    let mut out: Vec<(String, Vec<&'a Model>)> = Vec::new();
-    let mut at: HashMap<&'a str, usize> = HashMap::new();
-    for m in models {
-        match at.get(m.provider.as_str()) {
-            Some(&i) => out[i].1.push(m),
-            None => {
-                at.insert(m.provider.as_str(), out.len());
-                out.push((m.provider.clone(), vec![m]));
-            }
-        }
-    }
-    out
 }
 
 /// The model list, as Desktop's (`packages/app/src/providers/models/picker-sections.ts`
@@ -645,18 +655,6 @@ fn model_items(pk: &Pickers, current: &str, exhausted: &dyn Fn(&Model) -> bool) 
         }
     }
     super::workspace::apply_workspace_grouping(pk, out)
-}
-
-/// Desktop's `popularProviders` (`providers/catalog/order.ts`), which lead the list in this order.
-// `packages/app/src/providers/catalog/order.ts` (`opencode#66736`).
-const POPULAR: [&str; 10] = ["opencode-go", "opencode", "google-ai-plan", "openai", "anthropic", "claude-agent", "github-copilot", "google", "openrouter", "vercel"];
-
-/// Where a model's provider goes: a popular one by its place, the rest after them by name.
-pub(super) fn provider_rank(m: &Model) -> (usize, String) {
-    match POPULAR.iter().position(|p| *p == m.provider) {
-        Some(at) => (at, String::new()),
-        None => (POPULAR.len(), m.group.to_lowercase()),
-    }
 }
 
 fn picker_keys<S: PickerHost>(s: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {

@@ -30,7 +30,7 @@ use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
 
 use opencode_kit::model::{ToolPayload, ToolStatus, ToolSummary};
-use rune::{El, col, el, row, text};
+use rune::{El, Icon, col, el, row, text};
 
 use crate::TimelineHost;
 use crate::focus::FocusExt;
@@ -388,6 +388,8 @@ fn cached_with<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, calls: &[Call], after_c
 pub struct Trigger {
     /// Shimmers while the call runs.
     pub title: Cow<'static, str>,
+    /// A leading glyph naming the tool's kind (a shell's prompt), before the title; decorative.
+    pub icon: Option<&'static Icon>,
     /// Desktop's compact tools (shell, execute): a medium title, 6 pt gaps and a 16 pt arrow
     /// box. The rest set their title in the regular weight inside a group, 8 pt from the words
     /// after it.
@@ -426,7 +428,11 @@ pub fn trigger<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call, d: Display, t
     // A row reads like a group's label (`timeline-next.css`, rows in an opened group): the tool
     // muted, what it worked on bright, counts muted, all at one weight. `child_exit(none)` drops
     // a collapsed shell/execute subtitle on the press frame instead of leaving a fading duplicate.
-    let mut words = row().key("words").gap(gap).center_y().shrink().min_w(0.0).child_exit(rune::Transition::none()).child(title(s, p, &t.title, UI, d));
+    let mut words = row().key("words").gap(gap).center_y().shrink().min_w(0.0).child_exit(rune::Transition::none());
+    if let Some(i) = t.icon {
+        words = words.child(rune::icon(i, 14.0).key("icon").color(p.muted));
+    }
+    words = words.child(title(s, p, &t.title, UI, d));
     // Match official `basic-tool.css:107-110, 152-155` (`white-space: nowrap; overflow: hidden`)
     // by collapsing line breaks before `truncate_fade`, so multi-line inputs (such as MCP/plugin
     // tool args) cannot expand vertically out of this fixed 28 pt row and paint over neighbours.

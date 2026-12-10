@@ -42,8 +42,9 @@ impl Look {
         let font = CODE.lh(ROW);
         let ch = rune::text::measure("0", &[], font, None).0;
         let most = fd.hunks.iter().map(|h| (h.old_start + h.old_count).max(h.new_start + h.new_count)).max().unwrap_or(1);
-        // Numbers sit 2ch in (room for the bar), right-aligned in at least 3ch; code starts 2ch on.
-        let numbers = ch * (2.0 + most.to_string().len().max(3) as f32);
+        // Shared CodeLook gutter (`code-view`): numbers sit 2ch in (room for the bar),
+        // right-aligned in at least 3ch plus 1ch; code starts 2ch on.
+        let numbers = ch * (2.0 + most.to_string().len().max(3) as f32 + 1.0);
         Look { p: *p, theme: syntax(p), font, ch, numbers, plain_add }
     }
 

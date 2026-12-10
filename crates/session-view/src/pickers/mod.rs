@@ -208,7 +208,8 @@ pub struct PickerCatalog {
     pub agents: SharedAgents,
     /// Whether `/api/agent` lists any explicitly custom (non-built-in) selectable agent.
     pub has_custom_agent: bool,
-    /// Each agent's configured model (`/api/agent`'s `model`), which it switches to when picked.
+    /// Each agent's configured model (`/api/agent`'s `model`); a picked model overrides it on
+    /// switch unless `picker_agent_default_model_on_switch` is on.
     pub agent_models: SharedAgentModels,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
@@ -239,6 +240,8 @@ pub struct PickersState {
     /// The model each agent last had, by session ("draft" for a new one) then agent, so
     /// switching back to an agent brings its model back ([`choices`]).
     pub(crate) choices: HashMap<String, HashMap<String, Choice>>,
+    /// Scopes where the user explicitly picked a model/effort, kept across agent switches.
+    pub(crate) model_picked: HashSet<String>,
 
     /// Efforts chosen with ← → on a model's row in the open list, which picking it applies
     /// (Desktop's staged variant). Opening the list clears them.
@@ -304,6 +307,11 @@ impl Pickers {
     /// (`packages/app/src/composer/submit.ts` `switched`).
     pub fn note_switched(&mut self, session: &str, model: ModelRef) {
         self.last_switched.insert(session.to_owned(), model);
+    }
+
+    /// The model last switched to for `scope` by this client, until the server echoes it.
+    pub fn last_switched_model(&self, scope: &str) -> Option<&ModelRef> {
+        self.last_switched.get(scope)
     }
 
     /// Clears `last_switched` for `session` once the server echoes that same model.
@@ -476,13 +484,17 @@ impl Pickers {
         cat.cache.active_agents = 0;
     }
 
-    /// The server's `/api/config` documents: the last that names a `model` decides, as
-    /// "provider/model" or `{ providerID, model, variant }` (`configured.ts`).
-    pub fn load_config(&mut self, config: &Value) {
-        let configured = parse_config_value(config);
+    /// Sets the configured model (and invalidates the parsed-config cache slot).
+    pub fn set_configured(&mut self, configured: Option<ModelRef>) {
         let cat = &mut *self.catalog;
         cat.configured = configured;
         cat.cache.active_config = 0;
+    }
+
+    /// The server's `/api/config` documents: the last that names a `model` decides, as
+    /// "provider/model" or `{ providerID, model, variant }` (`configured.ts`).
+    pub fn load_config(&mut self, config: &Value) {
+        self.set_configured(parse_config_value(config));
     }
 
     /// Whether any connected provider beyond keyless free OpenCode Zen models is available
@@ -494,26 +506,30 @@ impl Pickers {
             || cat.models.iter().any(|m| connected(&m.provider) && (m.provider != "opencode" || !m.free))
     }
 
-    /// Desktop's model when neither the session nor its agent names one (`selection.tsx:366-404`):
-    /// the configured model, else the most recent pick, else the first model of the first
-    /// connected provider, each only while a connected provider lists it.
+    /// Desktop's model when neither the session nor its agent names one (`selection.tsx:366-404`),
+    /// preceded by Rune's local explicit default: the local default, else the server-configured
+    /// model, else the most recent pick, else the first model of the first connected provider,
+    /// each only while a connected provider lists it.
     pub fn fallback_model(&self) -> Option<ModelRef> {
         self.fallback_model_excluding(&|_| false)
     }
 
     /// [`fallback_model`](Self::fallback_model) skipping exhausted models in every branch
-    /// (a default that cannot be sent helps no one); when everything is exhausted the
-    /// unfiltered first model still wins, matching the pre-gating behavior.
+    /// (a default that cannot be sent helps no one). When every model is exhausted there
+    /// is no fallback (`None`) — never present a depleted model as default; the untouched
+    /// server-configured default still applies server-side when nothing is sent.
     pub fn fallback_model_excluding(&self, exhausted: &dyn Fn(&Model) -> bool) -> Option<ModelRef> {
         let cat = &*self.catalog;
         let connected = |provider: &str| cat.provider_order.is_empty() || cat.provider_order.iter().any(|p| p == provider);
         let find = |provider: &str, id: &str| cat.models.iter().find(|m| m.provider == provider && m.id == id && connected(provider));
         let pick = |m: &Model| ModelRef { id: m.id.clone(), provider: m.provider.clone(), variant: String::new() };
+        let local = self.prefs.default_model.as_deref().and_then(parse_model_ref)
+            .filter(|c| find(&c.provider, &c.id).is_some_and(|m| !exhausted(m)));
         let configured = cat
             .configured
             .clone()
             .filter(|c| find(&c.provider, &c.id).is_some_and(|m| !exhausted(m)));
-        configured
+        local.or(configured)
             .or_else(|| {
                 self.prefs
                     .recent
@@ -529,7 +545,6 @@ impl Pickers {
                     .find_map(|p| cat.models.iter().find(|m| m.provider == *p && !exhausted(m)))
                     .map(pick),
             })
-            .or_else(|| cat.models.first().map(pick))
     }
 
     /// Reads `limit.context`, input pricing, and paid flags from a list of models, keyed by
@@ -707,11 +722,20 @@ fn parse_agents_parts(agents: &Value) -> (Vec<String>, HashMap<String, ModelRef>
     (list, agent_models, has_custom)
 }
 
+/// Parses `"provider/id#variant"` (trimmed); empty provider or id is `None`, variant `""` when absent.
+pub fn parse_model_ref(raw: &str) -> Option<ModelRef> {
+    let raw = raw.trim();
+    let (base, variant) = match raw.split_once('#') { Some((b, v)) => (b, v.trim()), None => (raw, "") };
+    let (provider, id) = base.split_once('/')?;
+    let (provider, id) = (provider.trim(), id.trim());
+    (!provider.is_empty() && !id.is_empty()).then(|| ModelRef { id: id.to_owned(), provider: provider.to_owned(), variant: variant.to_owned() })
+}
+
 fn parse_config_value(config: &Value) -> Option<ModelRef> {
     let list = config.as_array().or_else(|| config["data"].as_array());
     let last = list.into_iter().flatten().rfind(|e| e["type"] == "document" && !e["info"]["model"].is_null());
     last.map(|e| &e["info"]["model"]).and_then(|m| match m.as_str() {
-        Some(s) => s.split_once('/').map(|(provider, id)| ModelRef { id: id.to_owned(), provider: provider.to_owned(), variant: String::new() }),
+        Some(s) => parse_model_ref(s),
         None => Some(ModelRef {
             id: m["model"].as_str().unwrap_or("").to_owned(),
             provider: m["providerID"].as_str().unwrap_or("").to_owned(),

@@ -7,6 +7,7 @@ use super::plain::one_line;
 use super::log::{self, Excerpt};
 use super::{Call, Ctx, Display, Phase, Press, Trigger, body, disclosure, output, trigger};
 use crate::TimelineHost;
+use crate::activity::tiles::PROMPT_O_14;
 use crate::focus::FocusExt;
 use crate::palette::Pal;
 use crate::style::{INSTANT, TOOL_CODE, readable};
@@ -28,7 +29,7 @@ pub fn shell<S: TimelineHost>(s: &S, p: &Pal, cx: Ctx, c: &Call) -> El {
         (false, true) => Some(opencode_i18n::t!("ui.tool.shell.writingCommand").to_owned()),
         (false, false) => Some(one_line(command)),
     };
-    let t = Trigger { title: opencode_i18n::t!("ui.tool.shell").into(), compact: true, subtitle, code: !writing, tag: outcome(c), ..Default::default() };
+    let t = Trigger { title: opencode_i18n::t!("ui.tool.shell").into(), compact: true, subtitle, code: !writing, tag: outcome(c), icon: Some(&PROMPT_O_14), ..Default::default() };
     if let Excerpt::Ends {first, last, bytes} = Excerpt::new(out) {
         // Size and the recovery action are useful even while shut. Opening this card changes
         // only its two actual excerpts, never mounts another scrolling console or its chrome.

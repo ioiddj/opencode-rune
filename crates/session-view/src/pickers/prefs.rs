@@ -22,6 +22,10 @@ pub struct ModelPrefs {
     /// The effort last chosen for each model, by `provider:id`: one of its efforts, or
     /// `default` for none (`ModelState.variant`, keyed `provider/model` there).
     variants: BTreeMap<String, String>,
+    /// Rune-local default model (`provider/id#variant` canonical); `None` = unset (Automatic:
+    /// fall back to the server-configured default). The server's config PATCH accepts only
+    /// `{shell, agents}`, so this can never be persisted server-side.
+    pub default_model: Option<String>,
     write: Option<Write>,
     /// Bumped on every change, so a cached model list knows when these are stale.
     version: u64,
@@ -48,7 +52,8 @@ impl ModelPrefs {
         let variants = v["variant"].as_object().into_iter().flatten()
             .filter_map(|(k, variant)| Some((k.split_once('/').map(|(p, m)| format!("{p}:{m}"))?, variant.as_str()?.to_owned())))
             .collect();
-        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, write, version: 0 }
+        let default_model = v["defaultModel"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
+        ModelPrefs { favorites: keys(&v["favorite"]), recent, user, variants, default_model, write, version: 0 }
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {
@@ -108,7 +113,18 @@ impl ModelPrefs {
         self.save();
     }
 
-    /// Changes to `favorites`, `recent`, `user` or `variants` since this number last differed.
+    /// Sets (or clears, with `None`) the Rune-local default model; `""` also clears.
+    pub fn set_default_model(&mut self, value: Option<String>) {
+        let value = value.filter(|s| !s.is_empty());
+        if self.default_model == value {
+            return;
+        }
+        self.default_model = value;
+        self.version = self.version.wrapping_add(1);
+        self.save();
+    }
+
+    /// Changes to `favorites`, `recent`, `user`, `variants` or `default_model` since this number last differed.
     pub fn version(&self) -> u64 {
         self.version
     }
@@ -143,7 +159,13 @@ impl ModelPrefs {
         let variant: serde_json::Map<String, Value> = self.variants.iter()
             .filter_map(|(k, variant)| Some((k.split_once(':').map(|(p, m)| format!("{p}/{m}"))?, json!(variant))))
             .collect();
-        let body = json!({ "favorite": refs(&self.favorites), "recent": refs(&self.recent), "user": user, "variant": variant }).to_string();
+        let mut body = json!({ "favorite": refs(&self.favorites), "recent": refs(&self.recent), "user": user, "variant": variant });
+        if let Some(default_model) = &self.default_model {
+            if let Some(obj) = body.as_object_mut() {
+                obj.insert("defaultModel".to_owned(), json!(default_model));
+            }
+        }
+        let body = body.to_string();
         write(body);
     }
 }

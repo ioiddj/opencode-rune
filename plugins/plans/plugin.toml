@@ -1,0 +1,10 @@
+#:schema ../plugin.schema.json
+id = "plans"
+name = "Plans"
+version = "1.0.0"
+contract = "1.15"
+description = "Plans and task board: markdown plans, an explicit task lifecycle machine, MCP tools, a deterministic session observer, and NDJSON progress lines"
+entry = "init.js"
+
+[[stores]]
+name = "data"

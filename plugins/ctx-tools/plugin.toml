@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "ctx-tools"
+name = "Context Tools"
+version = "0.1.0"
+contract = "1.19"
+description = "Agent-facing context management: digest-first breakdown (token estimates labeled as such), paged segment fetch, guarded prune, compact, and fork+prune triage spawning"
+entry = "init.js"

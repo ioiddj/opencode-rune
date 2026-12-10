@@ -1,0 +1,7 @@
+#:schema ../plugin.schema.json
+id = "introspect"
+name = "Introspect"
+version = "1.0.0"
+contract = "1.15"
+description = "Read-only self-introspection MCP tools: list sessions, extract the latest compaction summary, page messages, flatten tool calls, and report resume state — over Server.RequestAsync against the kit session endpoints"
+entry = "init.js"

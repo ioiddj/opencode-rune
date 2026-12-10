@@ -41,6 +41,7 @@ struct PillBuilt {
     marked: bool,
     is_editing: bool,
     muted: bool,
+    failed_question: bool,
     raw_mark: Option<TabItemStatus>,
     selection_ring: Color,
 }
@@ -68,13 +69,20 @@ fn build_pill(
     let raw_mark = crate::view::tab_strip::status(s, t);
     let muted = !draft && s.project_navigation() && crate::session_menu::preferences::muted(&t.server, &t.id) && raw_mark != Some(TabItemStatus::Busy);
     let mark = if muted { None } else { raw_mark };
+    // Own failed outcome + pending question (muted already excluded): danger pip, drawn
+    // like Attention (even on the active tab) instead of the amber dot.
+    let failed_question = !draft && !muted && s.stopped_with_question(&t.id);
     let shortcut = nav_order.iter().take(9).position(|u| u == &uid).map(|i| i + 1);
     let avatar = match (draft, shortcut) {
         (true, Some(n)) => crate::view::tab_strip::draft_avatar(p, active, n, show_hints),
         (true, None) => icon(&crate::view::tab_strip::DRAFT_PENCIL, 16.0).color(if active { p.icon } else { p.icon_muted }),
         (false, _) => crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints),
     };
-    let status = mark.filter(|m| !active || matches!(m, TabItemStatus::Busy | TabItemStatus::Attention)).map(|m| status_mark(p, m));
+    let status = if failed_question {
+        Some(status_mark(p, TabItemStatus::Failed))
+    } else {
+        mark.filter(|m| !active || matches!(m, TabItemStatus::Busy | TabItemStatus::Attention)).map(|m| status_mark(p, m))
+    };
     let editing = if preview_only { None } else { crate::session_menu_view::field(s, p, &target, UI_MED) };
     let is_editing = editing.is_some();
     let font = TextStyle { weight: UI_MED.weight, tracking: 0.0, ..UI };
@@ -198,6 +206,7 @@ fn build_pill(
         marked,
         is_editing,
         muted,
+        failed_question,
         raw_mark,
         selection_ring,
     }
@@ -259,6 +268,9 @@ pub(super) fn tab_row(s: &App, p: &Pal, t: &crate::tabs::Tab, index: usize, nav_
             tx.live_only();
             s.kernel.slots.untracked(&LIVE).rects.borrow_mut().insert(layout_key.clone(), r);
         });
+    if built.failed_question {
+        r = r.description_static(t!("sidebar.status.failedQuestion"));
+    }
     if !built.is_editing {
         r = r
             .on_press(move |s: &mut App, tx: &mut Tx| sec::press(s, &press_uid, tx))

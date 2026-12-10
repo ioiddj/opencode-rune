@@ -324,6 +324,30 @@ impl App {
         }
     }
 
+    /// Whether `id` itself (not its family) stopped from a failed outcome with a blocking
+    /// question still pending: the conjunction sidebar rows mark with the failed pip instead
+    /// of the amber attention dot. Callers apply their own muted suppression.
+    pub fn stopped_with_question(&self, id: &str) -> bool {
+        if !self.session(id).is_some_and(|i| i.outcome_str() == Some("failed")) {
+            return false;
+        }
+        // One pass over pending: form ids, and every known pending id (so the missing-pending
+        // arm below matches the original match exactly), then O(1) probes per request.
+        let mut forms: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        let mut known: std::collections::HashSet<&str> = std::collections::HashSet::new();
+        for p in &self.pending {
+            known.insert(p.id());
+            if matches!(p, Pending::Form { .. }) {
+                forms.insert(p.id());
+            }
+        }
+        self.requests.iter().any(|(session, req_id)| {
+            session.as_str() == id
+                && (forms.contains(req_id.as_str())
+                    || (!known.contains(req_id.as_str()) && !req_id.starts_with("per")))
+        })
+    }
+
     /// Whether anything in `root`'s family runs, has a prompt or compaction waiting in its inbox,
     /// or holds a live permission request waiting on approval (`sessionBusy`).
     pub fn family_busy(&self, root: &str) -> bool {

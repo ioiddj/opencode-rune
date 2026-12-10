@@ -220,19 +220,35 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
         let mut all = kids.clone();
         all.sort_by(cmp_recent);
         let filtered: Vec<usize> = all.iter().copied().filter(|&c| listed_below(c)).collect();
-        let kept = cap_children(&filtered, |c| must_show[c]);
+        let capped = cap_children(&filtered, |c| must_show[c]);
+        let expanded = input.subagent_expanded.contains(&input.sessions[cur].key);
+        let kept = if expanded { &filtered } else { &capped };
         let before_kids = out.len();
-        for child in &kept {
+        for child in kept {
             flatten_node(*child, depth + 1, Some(pos), input, children, must_show, listed_below, cmp_recent, out);
         }
-        if kept.len() < all.len() && out.len() > before_kids {
+        // Overflow row only when the cap actually hides listable rows; `count` tallies those
+        // listable children, not all children. Expanded parents show the collapse row instead.
+        if capped.len() < filtered.len() && kept.len() < filtered.len() && out.len() > before_kids {
             let parent = &input.sessions[cur];
             if let Some(last) = out.last_mut() {
                 last.more.push(SubagentMore {
-                    parent_server: parent.server.clone(),
+                    parent_key: parent.key.clone(),
                     parent_id: parent.id.clone(),
-                    count: all.len(),
+                    count: filtered.len(),
                     depth: depth + 1,
+                    expanded: false,
+                });
+            }
+        } else if expanded && capped.len() < filtered.len() && out.len() > before_kids {
+            let parent = &input.sessions[cur];
+            if let Some(last) = out.last_mut() {
+                last.more.push(SubagentMore {
+                    parent_key: parent.key.clone(),
+                    parent_id: parent.id.clone(),
+                    count: filtered.len(),
+                    depth: depth + 1,
+                    expanded: true,
                 });
             }
         }
@@ -293,10 +309,12 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
     let mut body_sessions: Vec<usize> = Vec::with_capacity(placed.len());
     let mut shelf_list: Vec<usize> = Vec::new();
     for &idx in &placed {
+        // Running sessions stay members of their group/main source AND the Running shelf:
+        // additive membership (operator report), not a move to the shelf. The shelf spec
+        // below still lists them; `order` dedups the duplicate uid (first/group copy wins).
+        body_sessions.push(idx);
         if settings.running_at_bottom && status_of(idx, &input.sessions[idx]) == Status::Working {
             shelf_list.push(idx);
-        } else {
-            body_sessions.push(idx);
         }
     }
 
@@ -414,6 +432,9 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
         Row::Session(SessionRow {
             session: Rc::clone(s),
             status: status_of(idx, s),
+            // Raw per-session fact only: a parent bubbled a descendant's Question status
+            // (`status_of`) never inherits the descendant's failed+question pip.
+            failed_question: s.failed_question && status_of(idx, s) == Status::Question,
             depth,
             pinned: pin_set.contains(s.key.as_str()),
             selected: selected_key == Some(s.key.as_str()),
@@ -431,10 +452,18 @@ pub fn project(input: &ViewInput, settings: &NavigationSettings) -> ListView {
         sections.push(finish(item, input, settings, &requests, &status_of, &make_session_row));
     }
     let total_rows: usize = sections.iter().map(|sec| sec.rows.len()).sum();
+    // The Running shelf is additive: its sessions already appear in their group/main
+    // section, so the first (group) occurrence wins. Duplicates are skipped at push
+    // time via the session allocation (one pointer hash per row) instead of a
+    // uid-string dedup pass over owned clones.
+    let mut seen: HashSet<*const NavSession> = HashSet::with_capacity(total_rows);
     let mut order = Vec::with_capacity(total_rows);
     for sec in &sections {
         for r in &sec.rows {
-            order.push(r.uid().to_owned());
+            match r {
+                Row::Session(sr) if !seen.insert(Rc::as_ptr(&sr.session)) => {}
+                _ => order.push(r.uid().to_owned()),
+            }
         }
     }
     let empty = base_count == 0 && input.drafts.is_empty();

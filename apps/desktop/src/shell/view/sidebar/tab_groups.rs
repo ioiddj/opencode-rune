@@ -315,10 +315,18 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
         (true, None) => icon(&crate::view::tab_strip::DRAFT_PENCIL, 16.0).color(if active { p.icon } else { p.icon_muted }),
         (false, _) => crate::icons::tab_badge(s, p, face.project, &project_or_dir(face.project, face.dir), shortcut, show_hints),
     };
-    let status_el = match mark {
-        Some(m @ (TabItemStatus::Busy | TabItemStatus::Attention)) => Some(super::sections::status_mark(p, m)),
-        Some(m @ (TabItemStatus::Unread | TabItemStatus::Failed)) if !active => Some(super::sections::status_mark(p, m)),
-        _ => None,
+    // Own failed outcome + pending question (muted excluded): danger pip over Attention.
+    let failed_question = !draft
+        && !crate::session_menu::preferences::muted(&t.server, &t.id)
+        && s.stopped_with_question(&t.id);
+    let status_el = if failed_question {
+        Some(super::sections::status_mark(p, TabItemStatus::Failed))
+    } else {
+        match mark {
+            Some(m @ (TabItemStatus::Busy | TabItemStatus::Attention)) => Some(super::sections::status_mark(p, m)),
+            Some(m @ (TabItemStatus::Unread | TabItemStatus::Failed)) if !active => Some(super::sections::status_mark(p, m)),
+            _ => None,
+        }
     };
     let editing = crate::session_menu_view::field(s, p, &target, UI_MED);
     let is_editing = editing.is_some();
@@ -421,6 +429,7 @@ fn tab_row(s: &App, p: &Pal, g: &Group, t: &crate::tabs::Tab, tab_index: usize, 
             s.kernel.slots.untracked(&tg::LAYOUT).rects.borrow_mut().insert(layout_key.clone(), r);
         })
         .on_press(move |s: &mut App, tx: &mut Tx| tg::tab_press(s, &press_uid, tx))
+        .description_static(if failed_question { t!("sidebar.status.failedQuestion") } else { "" })
         .closable_tab(move |s: &mut App, tx: &mut Tx| s.close_tab(&middle_uid, tx))
         .on_double_press(move |s: &mut App, tx: &mut Tx| {
             tx.instant();

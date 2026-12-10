@@ -41,6 +41,9 @@ pub struct NavSession {
     pub worktree: Option<String>,
     pub running_children: usize,
     pub status: Status,
+    /// This session itself stopped from a failed outcome with its own blocking question
+    /// pending (raw `has_form`, not a descendant's): sidebar rows show the failed pip.
+    pub failed_question: bool,
     pub request_since: Option<i64>,
     pub run_since: Option<i64>,
     pub activity: i64,
@@ -84,6 +87,9 @@ pub struct ViewInput {
     pub projects: Rc<[NavProject]>,
     pub collapsed: HashSet<String>,
     pub expanded: HashMap<String, usize>,
+    /// Parents whose listable subagents are shown uncapped (`NavState::subagent_expanded`,
+    /// keyed by parent `NavSession::key` like `collapsed` keys section ids).
+    pub subagent_expanded: HashSet<String>,
 }
 
 impl ViewInput {
@@ -99,6 +105,7 @@ impl ViewInput {
             && self.servers == other.servers
             && self.collapsed == other.collapsed
             && self.expanded == other.expanded
+            && self.subagent_expanded == other.subagent_expanded
             && self.groups == other.groups
             && self.sessions.iter().zip(&other.sessions).all(|(a, b)| Rc::ptr_eq(a, b))
     }
@@ -139,23 +146,31 @@ pub enum HiddenMark {
 }
 
 /// Most subagents a parent shows directly in the list (`SUBAGENT_LIMIT`, `opencode#68891`).
-/// Ones that need you or are selected still show past the limit; `View all` opens the parent.
+/// Ones that need you or are selected still show past the limit. Deviation from upstream:
+/// `View all` expands the parent's listable subagents in place in Rune and `N` counts those
+/// listable children (operator-reported defect: an all-children count plus an open-parent click
+/// never showed them here); upstream `opencode#68891` opens the parent session.
 pub const SUBAGENT_LIMIT: usize = 3;
 
-/// A `View all N` link rendered below the last kept subagent of a parent with more than
-/// `SUBAGENT_LIMIT` children (`SessionRow.more`, `opencode#68891`).
+/// A `View all N` link rendered below the last kept subagent of a parent whose listable
+/// children exceed the cap (`SessionRow.more`, `opencode#68891`); `expanded` renders the
+/// in-place collapse (`Show less`) row instead. `count` is the listable-children total.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SubagentMore {
-    pub parent_server: ServerKey,
+    /// Parent `NavSession::key` (`nav_key(server, id)`), the `subagent_expanded` set key.
+    pub parent_key: String,
     pub parent_id: String,
     pub count: usize,
     pub depth: usize,
+    pub expanded: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct SessionRow {
     pub session: Rc<NavSession>,
     pub status: Status,
+    /// The session's own failed-with-question pip (never propagated from a descendant).
+    pub failed_question: bool,
     pub depth: usize,
     pub pinned: bool,
     pub selected: bool,
@@ -218,6 +233,15 @@ pub struct ListView {
     pub sections: Vec<Section>,
     pub order: Vec<String>,
     pub empty: bool,
+}
+
+/// Toggles a parent in the expanded-subagents set. Membership is the whole state — the same
+/// `HashSet` toggle `collapsed` uses for sections (no separate state enum needed); entries
+/// are never pruned, mirroring `collapsed`.
+pub fn more_toggle_step(set: &mut HashSet<String>, parent_key: &str) {
+    if !set.remove(parent_key) {
+        set.insert(parent_key.to_owned());
+    }
 }
 
 pub fn more_step(_kind: SectionKind, settings: &NavigationSettings) -> usize {

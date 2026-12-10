@@ -265,7 +265,10 @@ fn item<'a>(
     let id = uid.clone();
     let mark = status(s, t);
     let muted = !draft && s.project_navigation() && crate::session_menu::preferences::muted(&t.server, &t.id) && mark != Some(TabItemStatus::Busy);
-    let display_mark = if muted { None } else { mark };
+    // Own failed outcome + pending question: the strip draws the failed (danger) mark
+    // instead of amber attention. Its word is `words.failed`, the closest TabWords has.
+    let failed_question = !draft && !muted && s.stopped_with_question(&t.id);
+    let display_mark = if muted { None } else if failed_question { Some(TabItemStatus::Failed) } else { mark };
     let mut item = TabItem::new(uid, face.title).status(display_mark).marked(marked);
     let active_tab = s.current_tab().as_deref() == Some(id.as_str()) && !s.settings_open();
     item = match (draft, hide_avatar) {

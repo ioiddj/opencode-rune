@@ -113,11 +113,13 @@ fn render_draft_row(p: &Pal, d: &DraftRow, pos: usize, size: usize) -> El {
 }
 
 /// The sidebar's status dots (`status_dot`), so switching layouts keeps them.
-fn status_mark(p: &Pal, st: Status) -> Option<El> {
+fn status_mark(p: &Pal, st: Status, failed_question: bool) -> Option<El> {
     use session_view::style::{DOT, Dot, status_dot};
     match st {
         // `ActivityRing`'s 14 (`navigation/row.tsx`).
         Status::Working => Some(session_view::style::activity_ring_sized(p, 14.0)),
+        // Stopped from an error with a question pending: the danger pip replaces amber.
+        Status::Question if failed_question => Some(status_dot(p, Dot::Failed, DOT)),
         Status::Approval | Status::Question => Some(status_dot(p, Dot::Attention, DOT)),
         Status::Failed => Some(status_dot(p, Dot::Failed, DOT)),
         Status::Unread => Some(status_dot(p, Dot::Unread, DOT)),
@@ -191,8 +193,12 @@ fn guide_for(nesting: Nesting, depth: usize) -> f32 {
 fn render_subagent_more(p: &Pal, nesting: Nesting, more: SubagentMore) -> El {
     let start = indent_at(nesting, more.depth) + if nesting == Nesting::Compact { 32.0 } else { 8.0 };
     let guide_x = guide_for(nesting, more.depth);
-    let label = t!("navigation.subagents.viewAll", count = more.count);
-    let (srv, id) = (more.parent_server, more.parent_id);
+    let label = if more.expanded {
+        t!("rune.navigation.subagents.showLess").to_owned()
+    } else {
+        t!("navigation.subagents.viewAll", count = more.count).to_owned()
+    };
+    let (parent_key, id) = (more.parent_key, more.parent_id);
     el().key(format!("nav-sub-more-{}-{}", id, more.depth))
         .w_full()
         .child(
@@ -214,8 +220,8 @@ fn render_subagent_more(p: &Pal, nesting: Nesting, more: SubagentMore) -> El {
                 .hover(p.hover)
                 .focus_inset(p)
                 .on_press(move |s: &mut App, tx: &mut Tx| {
-                    use crate::session_menu::SessionMenuHost as _;
-                    s.open_session(&srv, &id, tx);
+                    tx.instant();
+                    super::model::more_toggle_step(&mut super::state_mut(s).subagent_expanded, &parent_key);
                 })
                 .child(text(label).font(UI_MED).color(p.faint).truncate()),
         )
@@ -309,7 +315,7 @@ fn push_layout_item(
                 if !include_spinner && sr.status == Status::Working {
                     (line.len() == 1).then(|| el().size(0.0, 14.0))
                 } else {
-                    status_mark(p, sr.status)
+                    status_mark(p, sr.status, sr.failed_question)
                 }
             } else {
                 let age = crate::switcher::relative_time(s.now_minute_ms(), info.activity);
@@ -514,7 +520,7 @@ fn render_session_row(
                     if !in_slot
                         && sr.status != Status::Idle
                         && (include_spinner || sr.status != Status::Working)
-                        && let Some(m) = status_mark(p, sr.status)
+                        && let Some(m) = status_mark(p, sr.status, sr.failed_question)
                     {
                         cells.push(el().key("nav-row-status").size(16.0, 16.0).center().child(m));
                     }
@@ -545,7 +551,7 @@ fn render_session_row(
             .min_w(0.0)
             .gap(8.0)
             .center_y()
-            .children(status_mark(p, sr.status))
+            .children(status_mark(p, sr.status, sr.failed_question))
             .child(title_slot)
     } else {
         // Match `packages/app/src/shell/navigation/row.tsx` (`NavigationSessionRow` compact
@@ -560,7 +566,7 @@ fn render_session_row(
         let has_trailing = matches!(sr.status, Status::Approval | Status::Question | Status::Failed);
         let make_content = || {
             if has_trailing {
-                row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(make_title()).children(status_mark(p, sr.status))
+                row().grow(1.0).shrink().min_w(0.0).gap(8.0).center_y().child(make_title()).children(status_mark(p, sr.status, sr.failed_question))
             } else {
                 make_title()
             }
@@ -593,7 +599,7 @@ fn render_session_row(
         }
     }).flatten();
 
-    let row_el = row()
+    let mut row_el = row()
         .key(format!("nav-row-{}", sr.uid()))
         .role("button")
         .label(title)
@@ -628,6 +634,9 @@ fn render_session_row(
         })
         .child(body)
         .children(inline);
+    if sr.failed_question {
+        row_el = row_el.description_static(t!("sidebar.status.failedQuestion"));
+    }
 
     if sr.depth == 0 && stem_top.is_none() {
         return row_el;

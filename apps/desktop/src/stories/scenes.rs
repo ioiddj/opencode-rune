@@ -91,6 +91,54 @@ rune_register::register!(SCENE_LIST: Scene = [
         s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Sessions;
         s.settings.new_navigation.running_at_bottom = true;
     }),
+    // New Navigation busy with the Running shelf overflowing its 640pt cap: 24 extra running
+    // top-level sessions, so shelf content (25 rows ≈ 725pt) exceeds the 608pt viewport cap.
+    // Scene-local synthesis only (`shelf-bounds-probe.sh`); the shared fixture is untouched.
+    ("new-navigation-busy-overflow", |s| {
+        busy_scene(s);
+        side_tabs(s);
+        s.settings.new_navigation.enabled = true;
+        s.settings.new_navigation.mode = crate::settings::new_navigation::NavMode::Sessions;
+        s.settings.new_navigation.running_at_bottom = true;
+        let dir = (*s.default_dir).clone();
+        for k in 1..=24 {
+            let id = format!("ses_shelf_overflow_{k}");
+            s.sessions.push(opencode_kit::model::SessionInfo {
+                id: id.as_str().into(),
+                title: format!("Shelf overflow running {k}").into(),
+                directory: opencode_kit::model::intern_directory(&dir),
+                updated: *s.now_ms - (k as i64) * 1000,
+                ..Default::default()
+            });
+            s.running.insert(id);
+        }
+    }),
+    // Capture fixture for the failed-question pip: ses_fx0003 stopped from a failed outcome with
+    // its own blocking question pending, so its sidebar row marks danger instead of amber
+    // (`App::stopped_with_question`). Scene-local synthesis only; the shared fixture is untouched.
+    ("failed-question-pip", |s| {
+        open_scene(s);
+        s.finish_stream();
+        side_tabs(s);
+        s.settings.sidebar_organize = crate::settings::Organize::Customize;
+        let c = &mut s.project_state.customize;
+        c.grouping = crate::view::sidebar::grouping::Grouping::None;
+        c.ordering = crate::view::sidebar::grouping::Ordering::Updated;
+        c.show.subagents = true;
+        let id = "ses_fx0003aaaaaaaaaaaaaaaaaa";
+        if let Some(info) = s.sessions.iter_mut().find(|i| i.id == id) {
+            info.set_outcome(Some("failed"));
+            info.updated = *s.now_ms;
+        }
+        s.requests.insert((id.into(), "que_fx0001".into()));
+        s.pending.push(opencode_kit::model::Pending::Form {
+            id: "que_fx0001".into(),
+            session: id.into(),
+            directory: None,
+            title: "Questions".into(),
+            fields: Vec::new(),
+        });
+    }),
     // Running turn with two active subagents so Working sits above the floating subagents pill.
     ("busy-subagents", |s| {
         busy_scene(s);
@@ -303,7 +351,6 @@ rune_register::register!(SCENE_LIST: Scene = [
         let now = *s.now_ms;
         s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::WindowBottom, now);
     }),
-
     ("progress-timeline", |s| {
         open_scene(s);
         s.finish_stream();
@@ -323,5 +370,4 @@ rune_register::register!(SCENE_LIST: Scene = [
         let now = *s.now_ms;
         s.kernel.slots.get_mut(&crate::surfaces::progress::PROGRESS).ingest(&path, crate::surfaces::progress::Mount::Timeline, now);
     }),
-
 ]);

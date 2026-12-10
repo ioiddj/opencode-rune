@@ -512,6 +512,7 @@ fn session_row(
         muted,
         raw_mark: status(s, id, false),
         mark: status(s, id, muted),
+        failed_question: !muted && s.stopped_with_question(id),
         subtitle,
         editor: crate::session_menu_view::field(s, p, &target, UI_MED),
         hide_avatar: hide_avatars,

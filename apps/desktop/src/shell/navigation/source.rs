@@ -88,6 +88,10 @@ pub fn collect_input(s: &App) -> ViewInput {
 
     let show_subagents = s.settings.new_navigation.subagents;
     let mut requests_by_id: HashMap<&str, (bool, bool)> = HashMap::new();
+    // Sessions holding their OWN pending form (unlike `requests_by_id`, which rolls a
+    // descendant's request up to its root when subagents are hidden): the failed+question
+    // pip is raw per-session, never propagated to a parent.
+    let mut own_forms: HashSet<&str> = HashSet::new();
     if !s.requests.is_empty() {
         let sent = s.kernel.slots.get(&crate::permission::PERMISSION_SENT);
         for (session, req_id) in &s.requests {
@@ -109,6 +113,7 @@ pub fn collect_input(s: &App) -> ViewInput {
             let slot = requests_by_id.entry(target).or_insert((false, false));
             if form {
                 slot.1 = true;
+                own_forms.insert(session.as_str());
             } else {
                 slot.0 = true;
             }
@@ -198,6 +203,11 @@ pub fn collect_input(s: &App) -> ViewInput {
             Status::Idle
         };
 
+        // Failed outcome + own pending question: `Question` above would otherwise drop the
+        // failure. Muted sessions never show it (as with `Status::Failed`).
+        let failed_question = own_forms.contains(info.id.as_str())
+            && info.outcome_str() == Some("failed")
+            && !crate::session_menu::preferences::muted(&here, &info.id);
         let request_since = matches!(st, Status::Approval | Status::Question).then_some(info.updated);
         let run_since = (st == Status::Working).then_some(info.updated);
         let activity = s.recent_page.time(info);
@@ -223,6 +233,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                 && c.nav.branch == branch
                 && c.nav.running_children == running_children
                 && c.nav.status == st
+                && c.nav.failed_question == failed_question
                 && c.nav.request_since == request_since
                 && c.nav.run_since == run_since
                 && c.nav.activity == activity
@@ -248,6 +259,7 @@ pub fn collect_input(s: &App) -> ViewInput {
                 worktree: c.nav.worktree.clone(),
                 running_children,
                 status: st,
+                failed_question,
                 request_since,
                 run_since,
                 activity,
@@ -294,6 +306,7 @@ pub fn collect_input(s: &App) -> ViewInput {
             worktree,
             running_children,
             status: st,
+            failed_question,
             request_since,
             run_since,
             activity,
@@ -380,6 +393,7 @@ pub fn collect_input(s: &App) -> ViewInput {
         projects,
         collapsed: nav_state.collapsed.clone(),
         expanded: nav_state.expanded.clone(),
+        subagent_expanded: nav_state.subagent_expanded.clone(),
     }
 }
 

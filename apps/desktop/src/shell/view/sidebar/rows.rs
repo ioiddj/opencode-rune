@@ -40,6 +40,9 @@ pub(super) fn session_row(s: &App, p: &Pal, key: String, r: SessionRow) -> El {
     let mark = match s.tab_status(&id) {
         Some(crate::TabStatus::Busy) => Some(activity_ring(p).key("ring")),
         _ if crate::session_menu::preferences::muted(r.server, &id) => Some(super::pins::muted_mark(p)),
+        // This session stopped from an error with its own question pending (muted above
+        // already suppresses it): danger pip instead of the amber attention dot.
+        _ if s.stopped_with_question(&id) => Some(status_dot(p, Dot::Failed, DOT)),
         Some(crate::TabStatus::Attention) => Some(status_dot(p, Dot::Attention, DOT)),
         Some(crate::TabStatus::Unread) if !r.active => Some(status_dot(p, Dot::Unread, DOT)),
         Some(crate::TabStatus::Failed) if !r.active => Some(status_dot(p, Dot::Failed, DOT)),
@@ -78,6 +81,9 @@ pub(super) fn session_row(s: &App, p: &Pal, key: String, r: SessionRow) -> El {
     }
     if r.active {
         row = row.fill(p.pressed);
+    }
+    if s.stopped_with_question(&id) && !crate::session_menu::preferences::muted(r.server, &id) {
+        row = row.description_static(t!("sidebar.status.failedQuestion"));
     }
     crate::session_menu::on_dialog(row, target)
 }
@@ -264,6 +270,8 @@ pub(super) struct RecentTabRow<'a> {
     pub muted: bool,
     pub raw_mark: Option<rune_kit::shell::TabItemStatus>,
     pub mark: Option<rune_kit::shell::TabItemStatus>,
+    /// Own failed outcome + pending question (caller already applied muted): danger pip.
+    pub failed_question: bool,
     pub subtitle: Option<String>,
     pub editor: Option<El>,
     pub hide_avatar: bool,
@@ -295,7 +303,7 @@ pub(super) fn recent_tab_row(
     let ink = if row_data.active || editing { p.text } else { p.faint };
     let title_el = match row_data.editor {
         Some(field) => row().key("title").grow(1.0).shrink().min_w(0.0).mr(4.0).child(field),
-        None if row_data.mark.is_some() => row()
+        None if row_data.mark.is_some() || row_data.failed_question => row()
             .key("title")
             .grow(1.0)
             .shrink()
@@ -338,8 +346,12 @@ pub(super) fn recent_tab_row(
     } else {
         r = r.child(lead).child(title_el);
     }
-    if !editing && let Some(st) = row_data.mark {
-        let glyph = super::sections::status_mark(p, st);
+    if !editing && (row_data.mark.is_some() || row_data.failed_question) {
+        let glyph = if row_data.failed_question {
+            status_dot(p, Dot::Failed, DOT)
+        } else {
+            super::sections::status_mark(p, row_data.mark.unwrap())
+        };
         r = r.child(row().key("status").pin(None, Some((h - 20.0) * 0.5), Some(4.0), None).size(20.0, 20.0).center().a11y_hidden().child(glyph));
     }
     if !editing {
@@ -362,13 +374,15 @@ pub(super) fn recent_tab_row(
         super::pins::marked_slot(r, super::pins::muted_mark(p), row_data.raw_mark)
     } else {
         let words = crate::view::tab_strip::tab_words();
-        match row_data.mark {
+        if row_data.failed_question {
+            r.description_static(t!("sidebar.status.failedQuestion"))
+        } else { match row_data.mark {
             Some(TabItemStatus::Busy) => r.description_static(words.busy),
             Some(TabItemStatus::Attention) => r.description_static(words.attention),
             Some(TabItemStatus::Unread) => r.description_static(words.unread),
             Some(TabItemStatus::Failed) => r.description_static(words.failed),
             None => r.description_static(""),
-        }
+        } }
     };
     // After the handlers, which would make it a button.
     r.role("tab")

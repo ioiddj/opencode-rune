@@ -169,6 +169,8 @@ struct SessionDisplay<'a> {
     title: String,
     project: Option<&'a model::Project>,
     status: Option<TabItemStatus>,
+    /// Own failed outcome + pending question, muted already applied: danger pip.
+    failed_question: bool,
     muted: bool,
     active: bool,
     shortcut: Option<usize>,
@@ -197,7 +199,8 @@ fn resolve_session<'a>(s: &'a App, r: &PinRef, nav_order: &[String]) -> SessionD
     let muted = preferences::muted(&r.server, &r.session_id);
     let active = pins::is_current(s, r);
     let shortcut = nav_order.iter().take(9).position(|u| crate::tabs::session_uid_eq(&r.server, &r.session_id, u)).map(|i| i + 1);
-    SessionDisplay { title, project, status, muted, active, shortcut }
+    let failed_question = !muted && s.stopped_with_question(&r.session_id);
+    SessionDisplay { title, project, status, failed_question, muted, active, shortcut }
 }
 
 fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hints: bool) -> El {
@@ -208,6 +211,7 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
     let mark = match d.status {
         Some(TabItemStatus::Busy) => Some(session_view::style::tab_busy_glyph(&crate::palette::kit(p), 14.0)),
         _ if d.muted => Some(super::pins::muted_mark(p)),
+        _ if d.failed_question => Some(status_dot(p, Dot::Failed, DOT)),
         Some(TabItemStatus::Attention) => Some(status_dot(p, Dot::Attention, DOT)),
         Some(TabItemStatus::Unread) if !d.active => Some(status_dot(p, Dot::Unread, DOT)),
         Some(TabItemStatus::Failed) if !d.active => Some(status_dot(p, Dot::Failed, DOT)),
@@ -246,6 +250,8 @@ fn vertical_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_hin
         .child(title_el);
     if d.muted {
         item = item.description(super::pins::muted_description(d.status));
+    } else if d.failed_question {
+        item = item.description_static(t!("sidebar.status.failedQuestion"));
     }
     if let Some(m) = mark {
         // Matches `TabNavItem` (`pinned-area.tsx:545-565`, `tab-nav.css:1-8`): 20×20 slot 4 pt from end.
@@ -264,6 +270,7 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_h
         crate::icons::tab_badge(s, p, d.project, &d.title, d.shortcut, show_hints)
     };
     let dot = match d.status {
+        _ if d.failed_question => Some(Dot::Failed),
         Some(TabItemStatus::Attention) => Some(Dot::Attention),
         Some(TabItemStatus::Unread) if !d.active && !d.muted => Some(Dot::Unread),
         Some(TabItemStatus::Failed) if !d.active && !d.muted => Some(Dot::Failed),
@@ -296,6 +303,8 @@ fn horizontal_session(s: &App, p: &Pal, r: &PinRef, nav_order: &[String], show_h
         .child(lead);
     if d.muted {
         slot = slot.description(super::pins::muted_description(d.status));
+    } else if d.failed_question {
+        slot = slot.description_static(t!("sidebar.status.failedQuestion"));
     }
     slot
 }

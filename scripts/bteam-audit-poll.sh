@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# B-team on-commit audit poll: deterministic consumer for the marker written by
+# scripts/hooks/pre-commit after every commit. Run every 5 minutes by the
+# "B-team audit: on-commit (hook poll)" automation (shell action, no model).
+#
+# Guarantees:
+#   - Exactly-once consumption: the marker is moved (mv) to a timestamped
+#     consumed file before any agent starts; concurrent polls lose the mv race
+#     and see no marker.
+#   - Single flight: an atomic mkdir lock; a poll that finds the lock held
+#     exits quietly (an audit is already running).
+#   - No loop: the audit agent is instructed never to commit, so its fixes
+#     produce no new marker. A human/operator commit of B-team fixes produces
+#     exactly one further marker + audit, then stops.
+#   - The commit itself is never blocked: this script is detached from the hook.
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT" || exit 0
+GIT_DIR="$(git rev-parse --git-dir 2>/dev/null || echo .git)"
+MARKER="$GIT_DIR/bteam-audit.pending"
+LOCK="$GIT_DIR/bteam-audit.lockdir"
+LOG="$GIT_DIR/bteam-audit.log"
+[ -s "$MARKER" ] || { echo "no pending commit audit"; exit 0; }
+mkdir "$LOCK" 2>/dev/null || { echo "audit already running (lock held)"; exit 0; }
+trap 'rmdir "$LOCK" 2>/dev/null || true' EXIT
+STAMP="$(date -u +%Y%m%dT%H%M%S%N)"
+CONSUMED="$GIT_DIR/bteam-audit.consumed.$STAMP"
+mv "$MARKER" "$CONSUMED" 2>/dev/null || { echo "marker vanished (consumed elsewhere)"; exit 0; }
+[ -s "$CONSUMED" ] || { echo "empty marker consumed"; exit 0; }
+if ! command -v opencode >/dev/null 2>&1; then
+    echo "consumed marker at $CONSUMED but opencode CLI not on PATH; audit not launched"
+    exit 0
+fi
+PROMPT="You are a fresh-eyes B-team audit agent (no A-team session context) for $ROOT on branch local/perf, fired by scripts/bteam-audit-poll.sh consuming a commit-hook marker.
+FIRST: read the consumed marker at $CONSUMED (commit timestamps + staged files from the commits that triggered this audit). It has already been atomically consumed (moved) exactly once - never recreate it.
+AUDIT that commit range (git log/show for the listed files) plus the current dirty tree for performance issues, jank, visual AI-slop, and end-user usability issues. Never clobber files other agents are actively editing: snapshot git status first and pick disjoint fix slices.
+DELEGATE a fleet (you are integrator; never delegate to another orchestrator): triage/debugger first, then parallel lanes (perf/jank explore, visual-slop/usability explore, task-reviewer + inspector/security for code quality, memory bounds, type safety, security, implementer fix lanes, tester). Every subagent prompt states scope, budget (at most 15 tool calls; implementers at most 20), acceptance criteria, and required proof (files changed, commands, exit codes). Reports hard-capped at 30 lines to you. De-duplicate findings by file:line at triage before fix lanes; fix lanes own disjoint files - serialize any shared file at the integrator.
+FIX in the same pass: principled root-cause, smallest change, preserve rendered output unless fixing verified slop. This repo forbids automated tests; verify by building/running (cargo check affected crates, scripts/guardrails.sh, --scene/--snap/--tree equivalence with PNG inspection; repeat frame stats before claiming a perf win).
+Do NOT commit, push, open PRs, or create branches - committing is what re-triggers this loop, and it must stay bounded. Leave fixes uncommitted and end with a findings-first report of at most 30 lines: gate lines (command + exit code), files changed, evidence, blockers."
+nohup opencode run --agent orchestrator "$PROMPT" </dev/null >>"$LOG" 2>&1 &
+echo "launched B-team audit pid=$! consumed=$CONSUMED log=$LOG"
+exit 0

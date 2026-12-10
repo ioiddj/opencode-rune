@@ -380,7 +380,7 @@ function sidebar(env, view, sid, doc, marks, active, treeVer, side, compact, dir
     );
     const wsTree = typeof directory === "string" && directory !== "" && env.Workspace != null ? env.Workspace.OpenTree(directory) : null;
     const wsVer = wsTree != null ? wsTree.Version() : "";
-    const listVer = query === "" ? `${treeVer}:${wsVer}` : `${doc.Version()}:${wsVer}`;
+    const listVer = query === "" ? `${treeVer}:${wsVer}` : `${treeVer}:${doc.Version()}:${wsVer}`;
     const list = view.Memo(
         "review-tree-slot",
         `${sid}:${directory || ""}:${status}:${totals.files}:${query}:${active || ""}:${listVer}:${String(compact)}:${look}`,

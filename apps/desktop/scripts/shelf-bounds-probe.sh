@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runtime bounds probe for the Running shelf (SHELF_MAX=640 in
 # shell/navigation/list.rs):
-#   large (1280x1000): 25 running rows overflow the 608pt viewport cap; the
+#   large (1280x1000): 27 running rows overflow the 608pt viewport cap; the
 #     shelf must cap at 640 and rows past the viewport are scrolled content,
 #     not paint past the shelf bottom.
 #   small (1280x360): shelf + viewport stay within the window height.

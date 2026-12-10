@@ -6,4 +6,15 @@ behind=$(git rev-list --count HEAD..origin/dev 2>/dev/null || echo 0)
 if [ "$behind" != "0" ]; then
     echo "track-upstream: HEAD is $behind commit(s) behind origin/dev — run scripts/track-upstream.sh --update" >&2
 fi
+# B-team audit trigger (see automations "B-team audit: on-commit"): record the
+# staged commit for the fresh-eyes audit fleet, which polls this marker every
+# 5 minutes, consumes (deletes) it, and audits/fixes in the same pass. Never
+# blocks or fails the commit; the audit itself runs detached from the hook.
+git_dir=$(git rev-parse --git-dir 2>/dev/null || true)
+if [ -n "$git_dir" ]; then
+    {
+        echo "=== $(date -u +%Y-%m-%dT%H:%M:%SZ) branch=$(git branch --show-current 2>/dev/null)"
+        git diff --cached --name-only 2>/dev/null
+    } >> "$git_dir/bteam-audit.pending" 2>/dev/null || true
+fi
 exit 0

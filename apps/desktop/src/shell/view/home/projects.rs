@@ -38,6 +38,7 @@ pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, wide: 
     // while the rows overflow.
     let row_w = PROJECTS_W - 12.0 - if wide { session_view::scroller::gutter("home-projects-scroll") } else { 0.0 };
     let mut rows = col().key("home-projects-list").w_full().pr(12.0).gap(4.0);
+    let mut placed = false;
     if super::servers::grouped(s) {
         rows = rows.child(super::servers::groups(s, p, false, row_w));
     } else if used.is_empty() {
@@ -52,7 +53,14 @@ pub(super) fn column(s: &App, p: &Pal, selected: Option<&model::Project>, wide: 
         for proj in used {
             let active = selected.is_some_and(|sel| opencode_servers::home::same_directory_key(&sel.directory) == opencode_servers::home::same_directory_key(&proj.directory));
             rows = rows.child(project_row(s, p, server, proj, active, row_w));
+            if active {
+                rows = rows.child(detail(s, p, proj));
+                placed = true;
+            }
         }
+    }
+    if !placed && let Some(sel) = selected {
+        rows = rows.child(detail(s, p, sel));
     }
     if !wide {
         return col().key("home-projects").w_full().mt(10.0).gap(16.0).child(header).child(rows);
@@ -318,6 +326,249 @@ impl App {
             crate::session_menu::unread::read(self, &id);
         }
     }
+}
+
+
+/// `Assign to project`: the small menu button at a Home session row's end. Its menu lists every
+/// project on the row's server plus Automatic (clears the manual override); the row's current
+/// project -- manual if set, else detected -- is checked.
+pub(super) fn assign_button(s: &App, p: &Pal, ses: &SessionInfo) -> El {
+    let key = format!("hp-assign-{}", ses.id);
+    let ses_id = ses.id.to_string();
+    let open = s.popup.open_at(&key);
+    icon_button(p, &key, t!("rune.project.assignTo"), &ic::OUTLINE_DOTS, open)
+        .menu_button(key.clone(), move |s: &mut App, tx: &mut Tx| open_assign_menu(s, &ses_id, &key, tx))
+}
+
+fn open_assign_menu(s: &mut App, ses_id: &str, anchor: &str, tx: &mut Tx) {
+    let manual = opencode_feature_projects::manual_assignment_id(s, ses_id).map(str::to_owned);
+    let current = manual.clone().or_else(|| s.session(ses_id).and_then(|x| s.project_for_session(x)).map(|p| p.id.clone()));
+    let mut menu = Menu::new(t!("rune.project.assignTo"))
+        .min_width(200.0)
+        .align(Align::End)
+        .item(Item::new("auto", t!("rune.project.assignAutomatic")).checked(current.is_none()));
+    for proj in &s.projects {
+        menu = menu.item(Item::new(format!("assign:{}", proj.id), proj.name.clone()).checked(current.as_deref() == Some(proj.id.as_str())));
+    }
+    let ses_id = ses_id.to_owned();
+    popup::open_drawn(s, menu, anchor.to_owned(), tx, move |s: &mut App, picked, tx| {
+        match picked {
+            Some("auto") => opencode_feature_projects::assign_session_to_project(s, &ses_id, None, tx),
+            Some(id) => {
+                if let Some(pid) = id.strip_prefix("assign:") {
+                    opencode_feature_projects::assign_session_to_project(s, &ses_id, Some(pid), tx);
+                }
+            }
+            None => {}
+        }
+    });
+}
+
+/// Compact per-project sections under the selected project (`detail`): its sessions (the
+/// funnel above, manual assignments included), its tab groups (manual assignment, else the
+/// majority member project), its already-listed worktrees, and the top of its folder.
+/// Display-only rows; group rows carry the assign menu (`assign_group_to_project`).
+fn section_head(p: &Pal, slug: &str, label: &str) -> El {
+    text(label.to_owned()).key(format!("hp-sec-{slug}")).font(HOME_MED).color(p.muted).mt(8.0).mb(2.0)
+}
+
+fn detail_row(p: &Pal, slug: &str, label: &str) -> El {
+    row()
+        .key(format!("hp-det-{slug}"))
+        .w_full()
+        .h(24.0)
+        .px(6.0)
+        .center_y()
+        .help(label)
+        .child(text(label.to_owned()).font(HOME).color(p.muted).truncate().align(text_left()))
+}
+
+/// A count of rows not shown, not an expand control: muted as a detail row, dimmed, no press affordance.
+fn detail_more_row(p: &Pal, slug: &str, label: &str) -> El {
+    detail_row(p, slug, label).opacity(0.55)
+}
+
+/// A top-level folder or file entry, with a matching leading glyph.
+fn detail_file_row(p: &Pal, slug: &str, name: &str, is_dir: bool) -> El {
+    let glyph = if is_dir { &ic::FOLDER } else { &ic::FILE_DOCUMENT };
+    row()
+        .key(format!("hp-det-{slug}"))
+        .w_full()
+        .h(24.0)
+        .px(6.0)
+        .gap(4.0)
+        .center_y()
+        .help(name)
+        .child(icon(glyph, 12.0).color(p.icon_muted))
+        .child(text(name.to_owned()).font(HOME).color(p.muted).truncate().align(text_left()).shrink().min_w(0.0))
+}
+
+/// A group's effective project: its manual assignment if set, else the plurality project of its
+/// member tabs (`Meta::project_id`, itself funnel-resolved); a tie or no members resolves to none.
+fn effective_group_project(
+    s: &App,
+    g: &opencode_feature_tab_groups::model::Group,
+    metas: &[opencode_feature_tab_groups::model::Meta],
+) -> Option<String> {
+    if let Some(pid) = opencode_feature_projects::manual_group_assignment_id(s, &g.key) {
+        return Some(pid.to_owned());
+    }
+    let mut counts: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    for &i in &g.all {
+        if let Some(pid) = metas.get(i).and_then(|m| m.project_id.as_deref()) {
+            *counts.entry(pid).or_default() += 1;
+        }
+    }
+    let mut best: Option<(&str, usize)> = None;
+    let mut tied = false;
+    for (pid, n) in counts {
+        match best {
+            None => best = Some((pid, n)),
+            Some((_, bn)) if n > bn => {
+                best = Some((pid, n));
+                tied = false;
+            }
+            Some((_, bn)) if n == bn => tied = true,
+            _ => {}
+        }
+    }
+    if tied { None } else { best.map(|(pid, _)| pid.to_owned()) }
+}
+
+fn group_row(s: &App, p: &Pal, group_key: &str, name: &str) -> El {
+    let key = format!("hp-gassign-{group_key}");
+    let open = s.popup.open_at(&key);
+    let gk = group_key.to_owned();
+    let btn = icon_button(p, &key, t!("rune.project.assignGroupTo"), &ic::OUTLINE_DOTS, open)
+        .menu_button(key.clone(), move |s: &mut App, tx: &mut Tx| open_group_assign_menu(s, &gk, &key, tx));
+    row()
+        .key(format!("hp-grp-{group_key}"))
+        .w_full()
+        .h(28.0)
+        .px(6.0)
+        .gap(8.0)
+        .center_y()
+        .child(text(name.to_owned()).key("label").font(HOME).color(p.muted).grow(1.0).shrink().truncate().align(text_left()))
+        .child(btn)
+}
+
+/// `Assign group to project`: mirrors the session assign menu; Automatic clears the manual override.
+fn open_group_assign_menu(s: &mut App, group_key: &str, anchor: &str, tx: &mut Tx) {
+    let manual = opencode_feature_projects::manual_group_assignment_id(s, group_key).map(str::to_owned);
+    let current = manual.clone().or_else(|| {
+        let metas = crate::tabs::groups::metas(s);
+        let groups = crate::tabs::groups::groups(s, &metas)?;
+        let g = groups.iter().find(|g| g.key == group_key)?;
+        effective_group_project(s, g, &metas)
+    });
+    let mut menu = Menu::new(t!("rune.project.assignGroupTo"))
+        .min_width(200.0)
+        .align(Align::End)
+        .item(Item::new("auto", t!("rune.project.assignAutomatic")).checked(current.is_none()));
+    for proj in &s.projects {
+        menu = menu.item(Item::new(format!("assign:{}", proj.id), proj.name.clone()).checked(current.as_deref() == Some(proj.id.as_str())));
+    }
+    let gk = group_key.to_owned();
+    popup::open_drawn(s, menu, anchor.to_owned(), tx, move |s: &mut App, picked, tx| {
+        match picked {
+            Some("auto") => opencode_feature_projects::assign_group_to_project(s, &gk, None, tx),
+            Some(id) => {
+                if let Some(pid) = id.strip_prefix("assign:") {
+                    opencode_feature_projects::assign_group_to_project(s, &gk, Some(pid), tx);
+                }
+            }
+            None => {}
+        }
+    });
+}
+
+/// Version-stamp key for the groups plurality in [`detail`]: the window's tabs version
+/// (group membership), sessions version (member project detection runs through the session
+/// funnel), and projects-state version (manual group assignments), plus the project.
+/// All are integer compares per render — no content hashing — and the plurality itself is
+/// recomputed only when one of them moves.
+fn groups_stamp(s: &App, proj: &model::Project) -> u64 {
+    opencode_feature_projects::detail::groups_stamp(
+        rune::Tracked::version(&s.tabs),
+        rune::Tracked::version(&s.sessions),
+        s.project_state.state_version(),
+        &proj.id,
+    )
+}
+
+fn detail(s: &App, p: &Pal, proj: &model::Project) -> El {
+    let mut out = col().key("home-project-detail").w_full().gap(2.0).mt(4.0);
+    // Sessions: funnel-resolved (`project_for_session`, manual first), newest first. The
+    // filter and recency sort run only when the sessions or projects-state version moves;
+    // steady-state renders serve the cached titles.
+    let (titles, total) = s.project_state.detail_sessions(
+        rune::Tracked::version(&s.sessions),
+        s.project_state.state_version(),
+        &proj.id,
+        || {
+            let mut ses: Vec<&SessionInfo> = s
+                .sessions
+                .iter()
+                .filter(|i| i.parent.is_none() && s.project_for_session(i).is_some_and(|pr| pr.id == proj.id))
+                .collect();
+            ses.sort_by(|a, b| b.updated.cmp(&a.updated));
+            let total = ses.len();
+            (ses.into_iter().map(|i| i.title.to_string()).collect(), total)
+        },
+    );
+    if !titles.is_empty() {
+        out = out.child(section_head(p, "sessions", t!("rune.project.sessions")));
+        for (i, title) in titles.iter().take(8).enumerate() {
+            out = out.child(detail_row(p, &format!("sessions-{i}"), title));
+        }
+        if total > 8 {
+            out = out.child(detail_more_row(p, "sessions-more", &t!("rune.project.more", count = total - 8)));
+        }
+    }
+    // Groups: only while tab groups are on (sidebar's gate); manual, else majority-detected.
+    // The metas/groups build and the plurality tally run only when the stamp moves.
+    if crate::tabs::groups::on(s) {
+        let stamp = groups_stamp(s, proj);
+        let mine = s.project_state.detail_groups(stamp, || {
+            let metas = crate::tabs::groups::metas(s);
+            let Some(gs) = crate::tabs::groups::groups(s, &metas) else { return Vec::new() };
+            gs.iter()
+                .filter(|g| effective_group_project(s, g, &metas).as_deref() == Some(proj.id.as_str()))
+                .map(|g| (g.key.clone(), g.name.clone()))
+                .collect()
+        });
+            if !mine.is_empty() {
+                out = out.child(section_head(p, "groups", t!("rune.project.groups")));
+                for (key, name) in mine.iter() {
+                    out = out.child(group_row(s, p, key, name));
+                }
+            }
+    }
+    // Worktrees: the already-listed inventory only; never fetched from a render.
+    let wts = s.project_worktrees(&proj.id, &proj.directory);
+    if !wts.is_empty() {
+        out = out.child(section_head(p, "worktrees", t!("rune.project.repos")));
+        for (i, w) in wts.iter().take(8).enumerate() {
+            out = out.child(detail_row(p, &format!("worktrees-{i}"), &crate::projects::folder_name(w)));
+        }
+        if wts.len() > 8 {
+            out = out.child(detail_more_row(p, "worktrees-more", &t!("rune.project.more", count = wts.len() - 8)));
+        }
+    }
+    // Files: bounded top-level listing (memoized by directory mtime in the projects
+    // feature); an unreadable directory omits the section.
+    if let Some((entries, total)) = s.project_state.detail_files(&proj.directory) {
+        if !entries.is_empty() {
+            out = out.child(section_head(p, "files", t!("rune.project.files")));
+            for (i, (name, is_dir)) in entries.iter().take(40).enumerate() {
+                out = out.child(detail_file_row(p, &format!("files-{i}"), name, *is_dir));
+            }
+            if total > 40 {
+                out = out.child(detail_more_row(p, "files-more", &t!("rune.project.more", count = total - 40)));
+            }
+        }
+    }
+    out
 }
 
 /// The focused server's name, when the picker names it in place of "All projects": under

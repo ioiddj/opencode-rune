@@ -8,6 +8,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod assignments;
+pub mod detail;
 pub mod home;
 pub mod host;
 pub mod import;
@@ -30,6 +32,7 @@ use serde_json::{Map, Value, json};
 pub use host::{
     DefaultSelection, FileDialogDone, FolderDialogDone, ListedServer, ProjectsHost, TabSummary, on_server,
 };
+pub use assignments::{assign_group_to_project, assign_session_to_project, manual_assignment_id, manual_group_assignment_id};
 pub use jobs::{ProjectsJob, ProjectsReply, RemoteRequest, apply_reply, execute_import, execute_job, execute_remote};
 
 use host::storage_update_host;
@@ -57,6 +60,13 @@ pub struct ProjectsInner {
     pub customize: sidebar::Customize,
     /// The Recent sidebar's pins and Show more count (`recent-sessions.tsx`).
     pub recent: sidebar::Recent,
+    /// Manual session-to-project overrides (`<scope>:<sessionId>` -> project ID, `assignments`).
+    pub manual_assignments: BTreeMap<String, String>,
+    /// Manual tab-group-to-project overrides (`<scope>:<groupKey>` -> project ID, `assignments`).
+    pub manual_group_assignments: BTreeMap<String, String>,
+    /// Home project-detail memos (bounded file listing + groups plurality), display-only:
+    /// interior mutability keeps reads from bumping this tracked cell's version.
+    pub detail_cache: std::cell::RefCell<detail::DetailCache>,
 }
 
 /// Per-server `used` project IDs and window-scoped sidebar/Home project state, split into two
@@ -242,6 +252,8 @@ pub fn init_used_projects(host: &mut dyn ProjectsHost, saved: Option<Vec<String>
     let st = host.project_state_mut();
     *st.used = used;
     *st.closed = closed;
+    assignments::load_manual_assignments(host);
+    assignments::load_manual_group_assignments(host);
 }
 
 /// Marks project `id` as used most recently by this client and saves the list in live mode.
@@ -434,6 +446,14 @@ pub fn project_for_session<'a>(host: &'a dyn ProjectsHost, s: &SessionInfo) -> O
 /// (`packages/app/src/session/model.ts:129-135`, `session-identity-header.tsx:131-135`,
 /// `opencode#67144`): a `"global"` project only matches when its root equals `dir`.
 pub fn project_for_session_in<'a>(host: &'a dyn ProjectsHost, s: &SessionInfo, dir: &str) -> Option<&'a Project> {
+    // A manual assignment (Home's "Assign to project") wins over every detection rule below.
+    // It can only name a project the host currently lists, so a closed/unloaded project falls
+    // through to detection until it is open again.
+    if let Some(pid) = manual_assignment_id(host, &s.id)
+        && let Some(p) = host.project(pid)
+    {
+        return Some(p);
+    }
     let by_id = || (!s.project.is_empty() && s.project != "global").then(|| host.project(&s.project)).flatten();
     project_exactly_at(host, dir, &s.project)
         .or_else(by_id)

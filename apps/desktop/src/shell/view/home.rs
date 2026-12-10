@@ -449,7 +449,13 @@ fn list_row(s: &App, p: &Pal, ses: &SessionInfo, nav_ids: &std::rc::Rc<Vec<Strin
             parts.labels
         }
     };
-    crate::session_menu::on_home(r.child(labels).children(parts.ring), target)
+    let assign = projects::assign_button(s, p, ses);
+    let assign = if s.popup.open_at(&format!("hp-assign-{}", ses.id)) || session_view::style::hover_none() {
+        assign
+    } else {
+        assign.group_opacity(0.0, 1.0)
+    };
+    crate::session_menu::on_home(r.child(labels).child(assign).children(parts.ring), target)
 }
 
 /// A middle click, or ⌘-click (Ctrl+click off macOS) without Shift or Alt, opens a session as a

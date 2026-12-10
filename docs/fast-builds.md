@@ -99,6 +99,14 @@ cargo sweep --time 14          # prune build artifacts untouched for 14+ days
 cargo sweep --installed        # prune artifacts from old rustc toolchains
 ```
 
+### Build caches & GC on shared hosts
+
+On hosts where several sessions share one disk and the target trees are large (main `target/` ~130G, ~15G free at time of writing), manage space between builds, never during one:
+
+- **GC (`scripts/gc-target.sh`):** dry-run by default; `--apply` deletes only incremental dirs older than 48h and non-newest `libopencode_desktop-*.rlib` per profile, across both the main tree and the hardlinked verify mirror (`opencode-rune-target-verify`). It flocks on the same lock file as `scripts/build-verify.sh` and refuses `--apply` while any cargo/rustc process is active. Run it only between builds. **Hardlink caveat:** both trees share inodes, so deleting in one tree frees ~0 — the sweep removes the matching path in both trees, and per-tree estimates double-count; the freed total is the union, not the sum (≈25G reclaimable across the pair at time of writing).
+- **sccache (verify builds only):** `scripts/build-verify.sh` enables it automatically when `sccache` is on PATH (`RUSTC_WRAPPER=sccache`, `CARGO_INCREMENTAL=0`, `SCCACHE_CACHE_SIZE` default `15G`). Absent sccache the script is unchanged. Install with `sudo apt install sccache` (or `cargo install sccache --locked`). Tradeoff: `CARGO_INCREMENTAL=0` gives up incremental rebuilds on the verify tree in exchange for cross-build cache hits — enable it only after a GC pass frees room for the cache, and only for verify builds, not the daily dev loop. On Linux there is no `RUSTC_WRAPPER` conflict; do not touch the macOS packaging script, which sets its own.
+- **mold:** not a drop-in here — `apps/desktop/scripts/link-order-linux.sh` gates symbol ordering on `lld`, so mold needs that script adapted plus a link-order probe before it can be adopted. No linker changes until then; `lld` stays the Linux linker of record (see §4).
+
 ## 5. Non-generic (`dyn`) crate boundaries
 
 Keep `features/*` entrypoints non-generic (`&dyn Host` / `&mut dyn Host` or concrete data) rather than generic over the host type (`<H: Host>`), leaving thin `H: Host + 'static` wrappers strictly at `rune::El` / `Tx` callback edges:

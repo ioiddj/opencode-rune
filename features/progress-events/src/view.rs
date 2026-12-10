@@ -56,7 +56,7 @@ fn card(p: &Pal, mount: Mount, run: &Run) -> El {
         Phase::Cancelled => t!("rune.progress.status.cancelled").to_owned(),
     };
     let mut out = col()
-                .key(format!(
+        .key(format!(
             "progress-{}-{}",
             match mount {
                 Mount::Chat => "chat",

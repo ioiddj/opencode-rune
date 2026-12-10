@@ -12,6 +12,22 @@
 #   4. every tab-strip-list tab key is a session tab (`t-ses_*`).
 #
 # Usage: review-unchanged-probe.sh [binary]
+#
+# Not drivable headlessly today (no run/assertions added for these; the panel
+# gate `(hasRows || status === "no-vcs")` covers them by construction):
+#   - no-vcs + active -> editor: `doc.Status()=="no-vcs"` needs
+#     `SessionReview.load.no_git`, set only on the live fetch path when
+#     `/api/vcs` lacks a provider and the diff count is 0
+#     (crates/opencode-code-view/src/data/review.rs `fetch_live_diffs`); the
+#     fixture fetch hardcodes `no_git: false` and fixture.json has
+#     `vcs.provider=="git"`, so `--fixture --scene session` never enters
+#     no-vcs. Missing primitive: a fixture/scene whose VCS lacks a provider
+#     (or a story injecting `load.no_git`).
+#   - ready + zero changes + stale active -> emptyChanges: fixture.json
+#     diffs are git=4, branch=4, turn=1 files (all hasRows), and no
+#     scene/session yields ready with `Totals().files==0` where a workspace
+#     tap can set `active`. Missing primitive: a fixture session/mode with
+#     an empty diff list (ready, zero files).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"

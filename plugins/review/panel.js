@@ -579,11 +579,11 @@ panel.wide = function (env, view, props) {
         main.push(loading(env));
     } else if ((status === "error" || status === "offline") && order.length === 0) {
         main.push(failed(env, view, doc, doc.Error() || ""));
-    } else if (status === "no-vcs") {
-        main.push(noGit(env));
-    } else if (active != null && env.Workspace != null && !order.includes(active)) {
+    } else if (active != null && env.Workspace != null && !order.includes(active) && (hasRows || status === "no-vcs")) {
         const d = env.Workspace.OpenDocument(active);
         main.push(d.Missing() || d.Binary() ? ui.codeView({ doc: d, grow: 1 }) : ui.codeEditor({ key: `editor:${active}`, doc: d, grow: 1 }));
+    } else if (status === "no-vcs") {
+        main.push(noGit(env));
     } else if (!hasRows) {
         main.push(emptyChanges(env));
     } else {

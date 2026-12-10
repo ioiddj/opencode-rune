@@ -56,8 +56,17 @@ impl FilesHost for App {
         crate::plugin_host::services::workspace::write_text_at(&root, path, text)
     }
 
-    fn editor_external(&mut self, sid: &str, path: &str, text: &str) {
-        self.kernel.slots.get_mut(&crate::editor::EDITOR).external(sid, path, text);
+    fn editor_external(
+        &mut self,
+        sid: &str,
+        path: &str,
+        text: &str,
+        look: Option<&opencode_code_view::CodeLook>,
+    ) {
+        self.kernel
+            .slots
+            .get_mut(&crate::editor::EDITOR)
+            .external_with(sid, path, text, look);
     }
 
     fn session_physical_directory(&self, sid: &str) -> Option<String> {

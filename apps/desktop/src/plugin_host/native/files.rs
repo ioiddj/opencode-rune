@@ -622,7 +622,11 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
                 .and_then(|w| w.docs.get(&seed_path))
                 .map(|d| d.text().to_owned())
                 .unwrap_or_default();
-            s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&seed_sid, &seed_path, &current);
+            let look = opencode_code_view::CodeLook::new(&pal);
+            s.kernel
+                .slots
+                .get_mut(&crate::editor::EDITOR)
+                .tab_mut_with(&seed_sid, &seed_path, &current, Some(&look));
         }));
         let (get_sid, get_path) = (sid.clone(), path.clone());
         let (mut_sid, mut_path) = (sid.clone(), path.clone());
@@ -643,7 +647,11 @@ pub fn editor(a: &mut NodeArgs) -> Result<El, String> {
                     .and_then(|w| w.docs.get(&mut_path))
                     .map(|d| d.text().to_owned())
                     .unwrap_or_default();
-                s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut(&mut_sid, &mut_path, &current)
+                let look = opencode_code_view::CodeLook::new(&pal);
+                s.kernel
+                    .slots
+                    .get_mut(&crate::editor::EDITOR)
+                    .tab_mut_with(&mut_sid, &mut_path, &current, Some(&look))
             },
         )
         .save(move |s: &mut App, text: &str| {

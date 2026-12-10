@@ -144,10 +144,17 @@ fn view_palette_card(s: &App, p: &Pal) -> El {
 }
 
 fn view_editor_card(s: &App, p: &Pal) -> El {
+    let pal = *p;
     opencode_code_view::editor::CodeEditor::new(
         "code-editor",
         |s: &App| s.kernel.slots.get(&crate::editor::EDITOR).tab("story", "src/main.rs"),
-        |s: &mut App| s.kernel.slots.get_mut(&crate::editor::EDITOR).tab_mut("story", "src/main.rs", EDITOR_SAMPLE),
+        move |s: &mut App| {
+            let look = opencode_code_view::CodeLook::new(&pal);
+            s.kernel
+                .slots
+                .get_mut(&crate::editor::EDITOR)
+                .tab_mut_with("story", "src/main.rs", EDITOR_SAMPLE, Some(&look))
+        },
     )
     .format(|_, text| Ok(text.to_owned()))
     .lint(|_, _| Ok(vec![]))

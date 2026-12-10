@@ -164,23 +164,44 @@ impl Default for EditorState {
 
 impl EditorState {
     pub fn open(path: impl Into<String>, text: impl Into<String>) -> Self {
+        Self::open_with(path, text, None)
+    }
+
+    /// [`Self::open`] with a look for callers that hold one (a render/poll
+    /// context): re-highlights once at landing so the buffer is seeded and
+    /// builds never clone-lex it. Without one it stays unseeded for `build`'s
+    /// fallback until the first edit re-highlights.
+    pub fn open_with(
+        path: impl Into<String>,
+        text: impl Into<String>,
+        look: Option<&crate::CodeLook>,
+    ) -> Self {
         let text = text.into();
-        Self {
+        let mut state = Self {
             path: path.into(),
             baseline: text.clone(),
             // allow_color: set_marks drops Mark::Color unless the field opts in
             // (rune-edit's DEFAULT_ALLOWED_MARKS excludes it), which would leave syntax unpainted.
             edit: TextEdit::new(text).allow_color(true),
             ..Self::default()
+        };
+        if let Some(look) = look {
+            state.rehighlight(look);
         }
+        state
     }
 
-    /// Replaces the buffer's text (a host load, a format, a replace); the next
-    /// frame rehighlights it, and the buffer follows the `Edited` transition.
+    /// Replaces the buffer's text (a host load, a format, a replace), and the
+    /// buffer follows the `Edited` transition. A caller holding a look
+    /// re-highlights once at landing ([`Self::rehighlight`], as the editor's
+    /// handlers do) so builds stay pure reads; a landing without one (host
+    /// `open`/`on_external`) stays unseeded for `build`'s fallback until the
+    /// first edit re-highlights. Host landings that do hold a look use
+    /// [`Self::open_with`]/[`Self::on_external_with`] instead.
     pub fn set_text(&mut self, text: impl Into<String>) {
         let text = text.into();
-        self.edit.replace_text(text.clone());
         self.buffer = step(&self.buffer, &self.baseline, &text, BufferEvent::Edited).0;
+        self.edit.replace_text(text);
         self.seeded.set(false);
     }
 
@@ -210,6 +231,13 @@ impl EditorState {
     /// An external change arrived. Clean adopts it (and the baseline); dirty
     /// with a genuinely new text parks it in `Conflict` for the status bar.
     pub fn on_external(&mut self, text: &str) {
+        self.on_external_with(text, None);
+    }
+
+    /// [`Self::on_external`] with a look for callers that hold one: an adopted
+    /// landing re-highlights once onto the real buffer (seeded); a parked
+    /// conflict leaves the text — and its seeded state — untouched.
+    pub fn on_external_with(&mut self, text: &str, look: Option<&crate::CodeLook>) {
         let (next, load) = step(
             &self.buffer,
             &self.baseline,
@@ -219,6 +247,9 @@ impl EditorState {
         self.buffer = next;
         if let Some(t) = load {
             self.load_text(t, true);
+            if let Some(look) = look {
+                self.rehighlight(look);
+            }
         }
     }
 
@@ -268,12 +299,13 @@ impl EditorState {
 
     /// Loads text without an `Edited` transition (adopt/reload), then rescans find.
     fn load_text(&mut self, text: String, new_baseline: bool) {
-        self.edit.replace_text(text.clone());
-        if new_baseline {
-            self.baseline = text;
-        }
-        self.seeded.set(false);
-        let text = self.edit.text.clone();
+        // Scan from the owned text before it moves; the only clone left is the
+        // baseline's own copy when adopting/reloading (both owners need one).
         self.find.scan(&text);
+        if new_baseline {
+            self.baseline = text.clone();
+        }
+        self.edit.replace_text(text);
+        self.seeded.set(false);
     }
 }

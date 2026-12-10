@@ -29,6 +29,26 @@ module.exports = plugin.defineWindow((ctx) => {
         description: "Edit a workspace file",
         icon: "file-tree",
         order: 40,
+        // The tab is named for the open file, not the launcher: the same path the
+        // render resolves (field text, an arrow step, then the pinned inherited
+        // file), basename only. Reading Version() is what gets this re-asked when
+        // typing or an arrow step changes the path (as in panel.render).
+        tabTitle: (sessionId) => {
+            env.path.Version();
+            let path = env.path.Text().trim() || env.steppedPath || env.inheritedBySession?.[sessionId] || null;
+            if (path == null && typeof sessionId === "string") {
+                const active = env.changes.Get()?.active?.(sessionId);
+                if (typeof active === "string" && active !== "") {
+                    (env.inheritedBySession ??= {})[sessionId] = active;
+                    path = active;
+                }
+            }
+            if (path == null) {
+                return "Open a file";
+            }
+            const match = path.match(/([^/\\]+)[/\\]*$/);
+            return match ? match[1] : path;
+        },
         render: (view, props) => panel.render(env, view, props),
     });
 });

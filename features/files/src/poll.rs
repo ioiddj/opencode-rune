@@ -536,7 +536,7 @@ fn land_read(host: &mut dyn FilesHost, landed: content::Landed, tx: &mut Tx) -> 
         link
     };
     if let Some(text) = &landed_text {
-        host.editor_external(&sid, &path, text);
+        host.editor_external(&sid, &path, text, None);
     }
     if let Some(link) = link {
         links::finish_file_link(host, &sid, &path, link, tx);

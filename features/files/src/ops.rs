@@ -319,7 +319,7 @@ pub fn ensure_file_loaded(host: &mut dyn FilesHost, session_id: &str, path: &str
         // A buffer seeded before this load (an editor mounted on a just-queued
         // document) adopts the landed text, as land_read folds live reads — including a
         // file truncated to empty, which a clean buffer follows.
-        host.editor_external(session_id, path, &folded);
+        host.editor_external(session_id, path, &folded, None);
         return;
     };
 
